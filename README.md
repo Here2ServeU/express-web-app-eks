@@ -1,7 +1,7 @@
 # Beginner2Mastery — Express Web App → EKS with ALB (Dev-Ready, Prod-Style)
 
-This guide shows how to deploy the full stack (VPC, ECR, EKS, ALB Controller, Ingress) **using Terraform only**.  
-By the end, your Dockerized Express.js app will run on AWS EKS, fronted by an AWS ALB.
+This is a **complete beginner-friendly step-by-step guide** to deploy the full stack (VPC, ECR, EKS, ALB Controller, Ingress) on AWS using **Terraform and Helm**.  
+By the end, your Dockerized Express.js app will run on AWS EKS, fronted by an AWS ALB with platform add-ons for DevSecOps, SRE, FinOps, and Observability.
 
 ---
 
@@ -9,6 +9,13 @@ By the end, your Dockerized Express.js app will run on AWS EKS, fronted by an AW
 - **CLI tools:** `aws`, `kubectl`, `terraform >= 1.3`, `helm`, `docker`, `jq`, `git`
 - **AWS access:** IAM user/role with permissions for IAM, VPC, EKS, ECR, and ALB
 - **Region:** defaults to `us-east-1`  
+- **Local variables:** Set once in your shell
+```bash
+export AWS_REGION="us-east-1"
+export TF_BUCKET="emmanuel-tf-state-09112025"
+export TF_LOCK_TABLE="terraform-locks"
+export ENVIRONMENT="dev"
+```
 
 ---
 
@@ -22,7 +29,7 @@ terraform init
 terraform apply -auto-approve
 ```
 
-> Make sure the same backend settings are used in `terraform/ecr` and `terraform/eks`.
+> Ensure backend config matches across `terraform/ecr` and `terraform/eks`.
 
 ---
 
@@ -67,10 +74,10 @@ terraform apply -auto-approve
 ---
 
 ## 4) Refresh kubeconfig for kubectl
-After Terraform finishes, update your kubeconfig so kubectl points to the right cluster:
+Update your kubeconfig so kubectl points to the right cluster:
 
 ```bash
-aws eks update-kubeconfig --region us-east-1 --name t2s-eks --alias t2s-eks
+aws eks update-kubeconfig --region $AWS_REGION --name t2s-eks --alias t2s-eks
 kubectl config use-context t2s-eks
 ```
 
@@ -106,7 +113,6 @@ List the ALB hostname created by the ingress:
 ```bash
 kubectl -n ingress-nginx get svc ingress-nginx-controller
 ```
-
 Look for the `EXTERNAL-IP` (DNS name). Open it in your browser:
 ```
 http://<alb-dns>
@@ -114,8 +120,59 @@ http://<alb-dns>
 
 ---
 
-## 7) Cleanup
-1. Delete Kubernetes resources:
+## 7) Platform Add-ons with Helm
+
+### Helm Basics
+Helm is Kubernetes’ package manager. Think of it like apt/yum/Homebrew for Kubernetes.
+
+- Packages manifests into versioned charts  
+- Manages install/upgrade/rollback  
+- Allows templating with values.yaml  
+- Tracks releases for auditing and rollback  
+
+### Namespaces
+```bash
+kubectl create ns devsecops --dry-run=client -o yaml | kubectl apply -f -
+kubectl create ns sre --dry-run=client -o yaml | kubectl apply -f -
+kubectl create ns finops --dry-run=client -o yaml | kubectl apply -f -
+kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
+```
+
+### Repos
+```bash
+helm repo add kyverno https://kyverno.github.io/kyverno/
+helm repo add aqua https://aquasecurity.github.io/helm-charts/
+helm repo add falcosecurity https://falcosecurity.github.io/charts
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo add opentelemetry https://open-telemetry.github.io/opentelemetry-helm-charts
+helm repo add argo https://argoproj.github.io/argo-helm
+helm repo add kubecost https://kubecost.github.io/cost-analyzer/
+helm repo add kured https://weaveworks.github.io/kured/
+helm repo update
+```
+
+### DevSecOps
+- **Kyverno**: Admission policies  
+- **Trivy**: Vulnerability scanning  
+- **Falco**: Runtime detection  
+
+### SRE
+- **Argo Rollouts**: Progressive delivery  
+- **Kured**: Safe automated reboots  
+
+### FinOps
+- **Kubecost**: Cost visibility  
+
+### Observability
+- **Prometheus + Grafana**: Metrics/dashboards  
+- **Loki + Promtail**: Logs  
+- **OpenTelemetry**: Traces/logs/metrics pipelines  
+
+---
+
+## 8) Cleanup
+1. Remove Kubernetes resources:
 ```bash
 kubectl delete ns apps --ignore-not-found
 ```
@@ -127,35 +184,18 @@ cd ../ecr         && terraform destroy -auto-approve
 # usually keep terraform/backend state infra
 ```
 
-3. If Terraform destroy fails with **DependencyViolation** (common with ALBs, ENIs, IGWs), use:
+3. If destroy fails with **DependencyViolation**, run:
 ```bash
 chmod +x scripts/cleanup.sh
 export FORCE_TERMINATE_INSTANCES=true
-AWS_REGION=us-east-1 VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
+AWS_REGION=$AWS_REGION VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
 ```
 
 ---
 
-With this flow you can go **Dockerfile → ECR → EKS → ALB → cleanup** fully using Terraform + repo scripts.
-
----
-
 ## Author
-
 By Emmanuel Naweji, 2025  
 **Cloud | DevOps | SRE | FinOps | AI Engineer**  
-Helping businesses modernize infrastructure and guiding engineers into top 1% career paths through real-world projects and automation-first thinking.
+Helping businesses modernize infrastructure and guiding engineers into top 1% career paths.
 
-![AWS Certified](https://img.shields.io/badge/AWS-Certified-blue?logo=amazonaws)
-![Azure Solutions Architect](https://img.shields.io/badge/Azure-Solutions%20Architect-0078D4?logo=microsoftazure)
-![CKA](https://img.shields.io/badge/Kubernetes-CKA-blue?logo=kubernetes)
-![Terraform](https://img.shields.io/badge/IaC-Terraform-623CE4?logo=terraform)
-![GitHub Actions](https://img.shields.io/badge/CI/CD-GitHub%20Actions-blue?logo=githubactions)
-![GitLab CI](https://img.shields.io/badge/CI/CD-GitLab%20CI-FC6D26?logo=gitlab)
-![Jenkins](https://img.shields.io/badge/CI/CD-Jenkins-D24939?logo=jenkins)
-![Ansible](https://img.shields.io/badge/Automation-Ansible-red?logo=ansible)
-![ArgoCD](https://img.shields.io/badge/GitOps-ArgoCD-orange?logo=argo)
-![VMware](https://img.shields.io/badge/Virtualization-VMware-607078?logo=vmware)
-![Linux](https://img.shields.io/badge/OS-Linux-black?logo=linux)
-![FinOps](https://img.shields.io/badge/FinOps-Cost%20Optimization-green?logo=money)
-![OpenAI](https://img.shields.io/badge/AI-OpenAI-ff9900?logo=openai)
+
