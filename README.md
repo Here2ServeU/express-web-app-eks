@@ -361,9 +361,46 @@ Inside Grafana:
 {job="express-web-app"}
 ```
 
+---
 
 ## Step 8: Cleanup
 
+### Uninstall Helm Charts and Resources
+To clean up your environment after testing or demoing, you can uninstall the Helm releases and delete associated Kubernetes namespaces.
+
+Use the following `helm uninstall` commands to remove the charts:
+
+```bash
+helm uninstall kyverno -n devsecops
+helm uninstall falco -n devsecops
+
+helm uninstall prometheus -n observability
+helm uninstall grafana -n observability
+helm uninstall opentelemetry-collector -n observability
+helm uninstall pagerduty -n observability  # If installed via Helm
+
+helm uninstall kubecost -n finops
+
+helm uninstall kured -n sre
+helm uninstall argo-rollouts -n sre
+```
+### Delete Namespaces
+
+```bash
+kubectl delete ns devsecops --ignore-not-found
+kubectl delete ns observability --ignore-not-found
+kubectl delete ns finops --ignore-not-found
+kubectl delete ns sre --ignore-not-found
+helm list -A                                       # To validate the removal of all helm resources
+kubectl get all -A                                 # To validate the removal of namespaces
+```
+
+> Note: If PagerDuty was installed via direct config to Alertmanager, you may need to delete the related alertmanager secret or config map:
+```bash
+kubectl -n observability delete secret alertmanager-prometheus-alertmanager
+```
+
+### Delete EKS Cluster and ECR
 ```bash
 kubectl delete ns apps --ignore-not-found
 cd terraform/eks && terraform destroy -auto-approve
