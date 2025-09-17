@@ -1,7 +1,7 @@
 
 # **Enterprise-Grade Express App Deployment on AWS EKS with ALB**
 
-*A complete beginner-friendly walkthrough to deploy a production-ready Express.js stack using Terraform, EKS, and Helm — integrated with DevSecOps, SRE, FinOps, and Observability tools used by Fortune 500 companies.*
+*A complete beginner-friendly walkthrough to deploy a production-ready Express.js stack using Terraform, EKS, and Helm, integrated with DevSecOps, SRE, FinOps, and Observability tools used by Fortune 500 companies.*
 
 ---
 
