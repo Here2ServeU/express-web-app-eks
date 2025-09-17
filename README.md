@@ -18,7 +18,7 @@ This project deploys a production-style Express Web App on AWS using the followi
 
 ### Visual Overview
 
-![EKS Architecture](../images/eks-architecture-diagram.png)
+![EKS Architecture](/images/eks-architecture-diagram.png)
 
 > This diagram illustrates how your application moves from **code → container → cloud** with full support for security, observability, reliability, and cost optimization.
 
