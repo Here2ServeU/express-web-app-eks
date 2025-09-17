@@ -1,15 +1,28 @@
-# Beginner2Mastery — Express Web App → EKS with ALB (Dev-Ready, Prod-Style)
 
-This is a **complete beginner-friendly step-by-step guide** to deploy the full stack (VPC, ECR, EKS, ALB Controller, Ingress) on AWS using **Terraform and Helm**.  
-By the end, your Dockerized Express.js app will run on AWS EKS, fronted by an AWS ALB with platform add-ons for DevSecOps, SRE, FinOps, and Observability.
+# Beginner2Mastery — Full Express Web App Deployment to EKS with ALB
+
+This guide provides a step-by-step walkthrough to deploy a full-stack Express.js application on AWS using **Terraform**, **EKS**, and **Helm**, enhanced with DevSecOps, SRE, FinOps, and Observability best practices.
 
 ---
 
-## 0) Prereqs
-- **CLI tools:** `aws`, `kubectl`, `terraform >= 1.3`, `helm`, `docker`, `jq`, `git`
-- **AWS access:** IAM user/role with permissions for IAM, VPC, EKS, ECR, and ALB
-- **Region:** defaults to `us-east-1`  
-- **Local variables:** Set once in your shell
+## Architecture Diagram
+
+![EKS Architecture](../images/eks-architecture-diagram.png)
+
+---
+
+## Prerequisites
+
+**Tools to Install:**
+- aws CLI
+- kubectl
+- terraform (>=1.3)
+- helm
+- docker
+- jq
+- git
+
+**Set Local Environment Variables:**
 ```bash
 export AWS_REGION="us-east-1"
 export TF_BUCKET="emmanuel-tf-state-09112025"
@@ -17,11 +30,18 @@ export TF_LOCK_TABLE="terraform-locks"
 export ENVIRONMENT="dev"
 ```
 
+**AWS Permissions Required:**
+- IAM
+- VPC
+- EKS
+- ECR
+- ALB
+
 ---
 
-## 1) Remote State (Terraform Backend)
-**Folder:** `terraform/backend`  
-This module provisions (or references) the S3 bucket + DynamoDB table for Terraform remote state and locking.
+## Step 1: Terraform Remote State
+
+**Directory:** `terraform/backend`
 
 ```bash
 cd terraform/backend
@@ -29,41 +49,29 @@ terraform init
 terraform apply -auto-approve
 ```
 
-> Ensure backend config matches across `terraform/ecr` and `terraform/eks`.
-
 ---
 
-## 2) ECR Repository + Push the Image
-**Folder:** `terraform/ecr`
+## Step 2: Provision ECR + Push Docker Image
 
-1. Provision the ECR repository:
+**Directory:** `terraform/ecr`
+
 ```bash
 cd ../../terraform/ecr
 terraform init
 terraform apply -auto-approve
-```
-
-2. Build & push the Docker image (uses `app/Dockerfile`):
-```bash
 bash build_and_push.sh
 ```
 
-This prints an image URI like:
+This outputs the image URL to be used in Kubernetes manifests:
 ```
-<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/express-web-app:<TAG>
+<ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/t2s-express-app:latest
 ```
 
 ---
 
-## 3) Provision the EKS Cluster + ALB Controller
-**Folder:** `terraform/eks`
+## Step 3: Provision EKS + ALB Controller
 
-This module creates:
-- VPC with public/private subnets + NAT  
-- EKS cluster (managed node groups)  
-- IAM roles for service accounts (IRSA)  
-- AWS Load Balancer Controller via Helm  
-- (Optional) Ingress-NGINX via Helm  
+**Directory:** `terraform/eks`
 
 ```bash
 cd ../../terraform/eks
@@ -71,27 +79,33 @@ terraform init
 terraform apply -auto-approve
 ```
 
+This provisions:
+- VPC (with public/private subnets)
+- EKS Cluster (Fargate + Managed Nodes)
+- IAM roles
+- ALB Ingress Controller
+
 ---
 
-## 4) Refresh kubeconfig for kubectl
-Update your kubeconfig so kubectl points to the right cluster:
+## Step 4: Update kubeconfig
 
 ```bash
 aws eks update-kubeconfig --region $AWS_REGION --name t2s-eks --alias t2s-eks
 kubectl config use-context t2s-eks
-```
-
-Validate:
-```bash
 kubectl cluster-info
 kubectl get nodes
 ```
 
 ---
 
-## 5) Deploy the App
-Update the image in `k8s/deployment.yaml` with your ECR image URI (from step 2). Then:
+## Step 5: Deploy Express App to EKS
 
+Update `k8s/deployment.yaml`:
+```yaml
+image: 780593603882.dkr.ecr.us-east-1.amazonaws.com/t2s-express-app:latest  # Replace me
+```
+
+Apply resources:
 ```bash
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/deployment.yaml
@@ -99,38 +113,21 @@ kubectl apply -f k8s/service.yaml
 kubectl apply -f k8s/ingress.yaml
 ```
 
-Check rollout:
-```bash
-kubectl -n apps get pods
-kubectl -n apps get svc
-kubectl -n ingress-nginx get svc
-```
-
 ---
 
-## 6) Get the ALB URL
-List the ALB hostname created by the ingress:
+## Step 6: Get ALB URL
+
 ```bash
 kubectl -n ingress-nginx get svc ingress-nginx-controller
 ```
-Look for the `EXTERNAL-IP` (DNS name). Open it in your browser:
-```
-http://<alb-dns>
-```
+
+Open the DNS name under `EXTERNAL-IP` in your browser.
 
 ---
 
-## 7) Platform Add-ons with Helm
+## Step 7: Platform Add-ons with Helm
 
-### Helm Basics
-Helm is Kubernetes’ package manager. Think of it like apt/yum/Homebrew for Kubernetes.
-
-- Packages manifests into versioned charts  
-- Manages install/upgrade/rollback  
-- Allows templating with values.yaml  
-- Tracks releases for auditing and rollback  
-
-### Namespaces
+### Add Namespaces
 ```bash
 kubectl create ns devsecops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns sre --dry-run=client -o yaml | kubectl apply -f -
@@ -138,7 +135,7 @@ kubectl create ns finops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
 ```
 
-### Repos
+### Helm Repositories
 ```bash
 helm repo add kyverno https://kyverno.github.io/kyverno/
 helm repo add aqua https://aquasecurity.github.io/helm-charts/
@@ -152,44 +149,47 @@ helm repo add kured https://weaveworks.github.io/kured/
 helm repo update
 ```
 
-### DevSecOps
-- **Kyverno**: Admission policies  
-- **Trivy**: Vulnerability scanning  
-- **Falco**: Runtime detection  
+### Add-on Summary
+#### **DevSecOps**
+- **Kyverno**: Admission control and policy enforcement for Kubernetes resources.
+- **Trivy**: Vulnerability scanning for container images and infrastructure as code (IaC).
+- **Falco**: Real-time runtime threat detection and alerting.
 
-### SRE
-- **Argo Rollouts**: Progressive delivery  
-- **Kured**: Safe automated reboots  
+#### **SRE (Site Reliability Engineering)**
+- **Argo Rollouts**: Progressive delivery and canary deployments.
+- **Kured**: Safe automated Kubernetes node reboots after OS updates.
+- **PagerDuty**: Real-time alerting and incident response integrated with Prometheus Alertmanager.
 
-### FinOps
-- **Kubecost**: Cost visibility  
+#### **FinOps**
+- **Kubecost**: Kubernetes cost visibility, allocation, and optimization insights.
 
-### Observability
-- **Prometheus + Grafana**: Metrics/dashboards  
-- **Loki + Promtail**: Logs  
-- **OpenTelemetry**: Traces/logs/metrics pipelines  
+#### **Observability**
+- **Prometheus + Grafana**: Metrics collection, alerting, and visualization dashboards.
+- **Loki + Promtail**: Lightweight log aggregation and querying in Grafana.
+- **OpenTelemetry**: Vendor-neutral framework for collecting distributed traces, metrics, and logs.
 
 ---
 
-## 8) Cleanup
-1. Remove Kubernetes resources:
+## Step 8: Cleanup
+
 ```bash
 kubectl delete ns apps --ignore-not-found
+cd terraform/eks && terraform destroy -auto-approve
+cd ../ecr && terraform destroy -auto-approve
 ```
 
-2. Destroy infra (reverse order):
-```bash
-cd terraform/eks  && terraform destroy -auto-approve
-cd ../ecr         && terraform destroy -auto-approve
-# usually keep terraform/backend state infra
-```
-
-3. If destroy fails with **DependencyViolation**, run:
+If destroy fails with `DependencyViolation`, run:
 ```bash
 chmod +x scripts/cleanup.sh
-export FORCE_TERMINATE_INSTANCES=true
 AWS_REGION=$AWS_REGION VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
 ```
+
+---
+
+## Diagram — Platform Integration with Add-ons
+
+![Platform Add-ons](../images/devsecops-finops-observability.png)
+
 
 ---
 
