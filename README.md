@@ -7,35 +7,85 @@ This guide provides a step-by-step walkthrough to deploy a full-stack Express.js
 
 ## Architecture Diagram
 
+This project deploys a production-style Express Web App on AWS using the following components:
+
+- **Terraform**: Automates provisioning of VPC, ECR, EKS, IAM, and ALB.
+- **Docker & ECR**: Builds and stores the Express app image.
+- **EKS (Fargate + Managed Nodes)**: Hosts the containerized app securely and scalably.
+- **ALB Ingress Controller**: Routes external traffic to the Kubernetes service via a load balancer.
+- **Helm Add-ons**: Install DevSecOps, FinOps, SRE, and Observability tooling (Kyverno, Grafana, Kubecost, etc.).
+- **PagerDuty + Prometheus AlertManager**: Enables real-time incident alerting and escalation.
+
+### Visual Overview
+
 ![EKS Architecture](../images/eks-architecture-diagram.png)
+
+> This diagram illustrates how your application moves from **code → container → cloud** with full support for security, observability, reliability, and cost optimization.
+
 
 ---
 
 ## Prerequisites
 
-**Tools to Install:**
-- aws CLI
-- kubectl
-- terraform (>=1.3)
-- helm
-- docker
-- jq
-- git
+### Tools to Install
+
+Make sure the following tools are installed on your machine before starting:
+
+- [**AWS CLI**](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html)  
+  Command-line interface for interacting with AWS services.
+
+- [**kubectl**](https://kubernetes.io/docs/tasks/tools/install-kubectl/)  
+  CLI for running commands against Kubernetes clusters.
+
+- [**Terraform** (>= 1.3)](https://developer.hashicorp.com/terraform/downloads)  
+  Infrastructure as Code tool to provision and manage cloud resources.
+
+- [**Helm**](https://helm.sh/docs/intro/install/)  
+  Kubernetes package manager (like apt, yum, or Homebrew but for K8s).
+
+- [**Docker**](https://docs.docker.com/get-docker/)  
+  Build, run, and manage containers locally before pushing to ECR or deploying to EKS.
+
+- [**jq**](https://stedolan.github.io/jq/download/)  
+  Lightweight and flexible command-line JSON processor.
+
+- [**Git**](https://git-scm.com/downloads)  
+  Version control system for managing source code.
 
 **Set Local Environment Variables:**
 ```bash
-export AWS_REGION="us-east-1"
-export TF_BUCKET="emmanuel-tf-state-09112025"
-export TF_LOCK_TABLE="terraform-locks"
+export AWS_REGION="us-east-1"                    # Use the appropriate region where to deploy the infrastructure. 
+export TF_BUCKET="emmanuel-tf-state-09112025"    # Use the appropriate remote backend storage. E.g.: s3, etc.
+export TF_LOCK_TABLE="terraform-locks"           # Use the appropriate DynamoDB Table for locking the State File. 
 export ENVIRONMENT="dev"
 ```
 
-**AWS Permissions Required:**
-- IAM
-- VPC
-- EKS
-- ECR
-- ALB
+### AWS Permissions Required
+
+To deploy this infrastructure using Terraform, your AWS IAM user or role must have sufficient permissions across several services.
+
+#### Required AWS Services:
+- **IAM**: For creating roles and attaching policies (e.g., EKS, ALB, service accounts)
+- **VPC**: To provision subnets, route tables, gateways, etc.
+- **EKS**: To create and manage Kubernetes clusters
+- **ECR**: To push Docker images for your Express app
+- **ALB**: To configure ingress and expose services
+
+#### How to Grant Permissions:
+
+You can use:
+- The [AdministratorAccess policy](https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_job-functions.html#admin-access) (for full access), or
+- A **custom IAM policy** that includes:
+  - `iam:*`
+  - `ec2:*`
+  - `eks:*`
+  - `ecr:*`
+  - `elasticloadbalancing:*`
+
+If using a **CI/CD pipeline** or **Terraform Cloud**, ensure the IAM **role** has trust relationships and access to these services.
+
+> 🔗 [AWS IAM Policy Generator](https://awspolicygen.s3.amazonaws.com/policygen.html)  
+> 🔗 [IAM Permissions Reference](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_actions-resources-contextkeys.html)
 
 ---
 
