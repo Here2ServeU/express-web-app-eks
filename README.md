@@ -378,13 +378,6 @@ AWS_REGION=$AWS_REGION VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
 
 ---
 
-## Diagram — Platform Integration with Add-ons
-
-![Platform Add-ons](../images/devsecops-finops-observability.png)
-
-
----
-
 ## Author
 By Emmanuel Naweji, 2025  
 **Cloud | DevOps | SRE | FinOps | AI Engineer**  
