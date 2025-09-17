@@ -170,6 +170,148 @@ helm repo update
 
 ---
 
+## Validate All Tools & Access Dashboards
+
+To validate that all tools are installed and access monitoring dashboards like Grafana or Prometheus, follow these steps:
+
+---
+
+### How to Validate Helm-Based Add-Ons Are Installed
+
+**1. Check Helm Releases in Each Namespace**
+
+Use this to verify all Helm charts were installed:
+
+```bash
+helm list -A
+```
+
+Expected output:
+- `kyverno` in `devsecops`
+- `falco` in `devsecops`
+- `prometheus` in `observability`
+- `grafana` in `observability`
+- `kubecost` in `finops`
+- `kured` in `sre`
+- `argo-rollouts` in `sre`
+- `opentelemetry` in `observability`
+- `pagerduty` in `observability` *(connected via Prometheus Alertmanager)*
+
+---
+
+**2. Verify Kubernetes Resources**
+
+Use `kubectl` to confirm the deployments, pods, and services are up:
+
+```bash
+kubectl get all -n devsecops
+kubectl get all -n observability
+kubectl get all -n finops
+kubectl get all -n sre
+```
+
+Look for `Running` or `Completed` pods and `READY` status.
+
+---
+
+### How to Access Dashboards (Grafana, Prometheus, Kubecost)
+
+> You’ll need `kubectl` port-forwarding to securely access dashboards from your local machine.
+
+---
+
+#### A. Grafana Dashboard
+
+```bash
+kubectl port-forward -n observability svc/grafana 3000:80
+```
+
+Access:
+```
+http://localhost:3000
+```
+
+Default login (if not customized via `values.yaml`):
+- Username: `admin`
+- Password: `prom-operator` or check secret:
+
+```bash
+kubectl get secret -n observability grafana -o jsonpath="{.data.admin-password}" | base64 --decode
+```
+
+---
+
+#### B. Prometheus UI
+
+```bash
+kubectl port-forward -n observability svc/prometheus-server 9090:80
+```
+
+Access:
+```
+http://localhost:9090
+```
+
+Sample metrics to query:
+```
+up
+node_cpu_seconds_total
+container_memory_usage_bytes
+```
+
+---
+
+#### C. Kubecost Dashboard (Cost Analysis)
+
+```bash
+kubectl port-forward -n finops svc/kubecost-cost-analyzer 9091:9090
+```
+
+Access:
+```
+http://localhost:9091
+```
+
+Insights:
+- Cluster cost breakdown
+- Workload cost trends
+- Monthly savings recommendations
+
+---
+
+#### D. PagerDuty (Connected via Alertmanager)
+
+1. Prometheus Alertmanager is usually installed alongside Prometheus.
+2. PagerDuty integration uses a **receiver config** inside Alertmanager YAML:
+   - You must configure this manually or via `Helm values.yaml`.
+3. To verify:
+
+```bash
+kubectl -n observability get secret alertmanager-prometheus-alertmanager -o yaml
+```
+
+Decode and review `alertmanager.yaml` to confirm the PagerDuty webhook exists.
+
+---
+
+### Optional: Check Logs via Loki
+
+If you’ve installed Loki and Promtail:
+
+```bash
+kubectl port-forward -n observability svc/loki 3100:3100
+```
+
+Inside Grafana:
+- Navigate to **Explore**
+- Choose **Loki** as the data source
+- Search using:
+
+```logql
+{job="express-web-app"}
+```
+
+
 ## Step 8: Cleanup
 
 ```bash
