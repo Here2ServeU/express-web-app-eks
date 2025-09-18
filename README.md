@@ -410,6 +410,7 @@ cd ../ecr && terraform destroy -auto-approve
 If destroy fails with `DependencyViolation`, run:
 ```bash
 chmod +x scripts/cleanup.sh
+export FORCE_TERMINATE_INSTANCES=true
 AWS_REGION=$AWS_REGION VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
 ```
 
