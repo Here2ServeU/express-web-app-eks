@@ -199,6 +199,27 @@ helm repo add kured https://weaveworks.github.io/kured/
 helm repo update
 ```
 
+### Install Helm Charts into the Right Namespaces
+```bash
+# DevSecOps
+helm -n devsecops install kyverno kyverno/kyverno
+helm -n devsecops install trivy-operator aqua/trivy-operator
+helm -n devsecops install falco falcosecurity/falco
+
+# SRE
+helm -n sre install argo-rollouts argo/argo-rollouts
+helm -n sre install kured kured/kured
+
+# FinOps
+helm -n finops install kubecost kubecost/cost-analyzer
+
+# Observability
+helm -n observability install kps prometheus-community/kube-prometheus-stack
+helm -n observability install loki grafana/loki
+helm -n observability install promtail grafana/promtail
+helm -n observability install otel-operator opentelemetry/opentelemetry-operator
+```
+
 ### Add-on Summary
 #### **DevSecOps**
 - **Kyverno**: Admission control and policy enforcement for Kubernetes resources.
