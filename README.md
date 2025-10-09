@@ -183,6 +183,7 @@ kubectl create ns devsecops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns sre --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns finops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
+kubectl create ns opa --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ### Helm Repositories
@@ -196,6 +197,7 @@ helm repo add opentelemetry https://open-telemetry.github.io/opentelemetry-helm-
 helm repo add argo https://argoproj.github.io/argo-helm
 helm repo add kubecost https://kubecost.github.io/cost-analyzer/
 helm repo add kured https://weaveworks.github.io/kured/
+helm repo add openpolicyagent https://openpolicyagent.github.io/opa-helm-charts/charts
 helm repo update
 ```
 
@@ -218,7 +220,46 @@ helm -n observability install kps prometheus-community/kube-prometheus-stack
 helm -n observability install loki grafana/loki
 helm -n observability install promtail grafana/promtail
 helm -n observability install otel-operator opentelemetry/opentelemetry-operator
+
+# OPA (Open Policy Agent)
+helm install opa openpolicyagent/opa \
+  --namespace opa \
+  --set generateAdmissionControllerCerts=true \
+  --set admission.enabled=true \
+  --set authentication.type=jwt \
+  --set opa.logLevel=debug
 ```
+
+### Configure OPA policies
+- Create your desired OPA policies as Kubernetes ConfigMaps in the opa namespace.
+- For example, use the following policy that enforces a specific label on all Pods and name it **opa-policies.yaml**:
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opa-policies
+  namespace: opa
+data:
+  main.rego: |
+    package kubernetes.admission
+
+    deny[msg] {
+      input.review.kind.kind == "Pod"
+      not input.review.object.metadata.labels["app"]
+      msg = "Pods must have the 'app' label"
+    }
+```
+
+- Apply this ConfigMap to your cluster:
+```bash
+kubectl apply -f opa-policies.yaml
+```
+
+- Validate the OPA policy by creating a new Pod without the "app" label and see if OPA blocks the admission:
+```bash
+kubectl run nginx --image nginx
+```
+> The Pod creation should be denied with the error message defined in the OPA policy. 
 
 ### Add-on Summary
 #### **DevSecOps**
