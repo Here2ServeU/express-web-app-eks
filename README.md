@@ -202,35 +202,126 @@ helm repo update
 ```
 
 ### Install Helm Charts into the Right Namespaces
+#### DevSecOps
 ```bash
-# DevSecOps
 helm -n devsecops install kyverno kyverno/kyverno
 helm -n devsecops install trivy-operator aqua/trivy-operator
 helm -n devsecops install falco falcosecurity/falco
+```
 
-# SRE
+#### SRE
+```bash
 helm -n sre install argo-rollouts argo/argo-rollouts
 helm -n sre install kured kured/kured
+```
+> 1. For Kured, first create a file and name it, **kured.yaml**
+> 2. Add the following content:
+```yaml
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kured
+  namespace: sre
+spec:
+  selector:
+    matchLabels:
+      name: kured
+  template:
+    metadata:
+      labels:
+        name: kured
+    spec:
+      containers:
+      - name: kured
+        image: weaveworks/kured:1.9.2
+        securityContext:
+          privileged: true
+        volumeMounts:
+        - name: dev
+          mountPath: /dev
+        - name: run
+          mountPath: /run
+      volumes:
+      - name: dev
+        hostPath:
+          path: /dev
+      - name: run
+        hostPath:
+          path: /run
+      hostPID: true
+```
+> 3. Apply the file to the EKS cluster:
+```bash
+kubectl apply -f kured.yaml -n sre
+```
 
-# FinOps
+#### FinOps
+```bash
 helm -n finops install kubecost kubecost/cost-analyzer
+```
 
-# Observability
+#### Observability
+```bash
 helm -n observability install kps prometheus-community/kube-prometheus-stack
 helm -n observability install loki grafana/loki
 helm -n observability install promtail grafana/promtail
 helm -n observability install otel-operator opentelemetry/opentelemetry-operator
-
-# OPA (Open Policy Agent)
-helm install opa openpolicyagent/opa \
-  --namespace opa \
-  --set generateAdmissionControllerCerts=true \
-  --set admission.enabled=true \
-  --set authentication.type=jwt \
-  --set opa.logLevel=debug
 ```
 
-### Configure OPA policies
+#### OPA (Open Policy Agent)
+> 1. Create a file and name it, **opa.yaml**.
+> 2. Add the following content:
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opa
+  namespace: opa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: opa
+  template:
+    metadata:
+      labels:
+        app: opa
+    spec:
+      containers:
+      - name: opa
+        image: openpolicyagent/opa:0.42.2
+        args:
+        - "run"
+        - "--server"
+        - "--addr=0.0.0.0:8181"
+        - "--log-level=debug"
+        - "/policies/main.rego"
+        volumeMounts:
+        - name: policies
+          mountPath: /policies
+          readOnly: true
+      volumes:
+      - name: policies
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opa
+  namespace: opa
+spec:
+  selector:
+    app: opa
+  ports:
+  - protocol: TCP
+    port: 8181
+    targetPort: 8181
+```
+> 3. Apply the file to your EKS cluster:
+```bash
+kubectl apply -f opa.yaml -n opa
+```
+> 4. Configure OPA policies
 - Create your desired OPA policies as Kubernetes ConfigMaps in the opa namespace.
 - For example, use the following policy that enforces a specific label on all Pods and name it **opa-policies.yaml**:
 ```yaml
@@ -249,17 +340,15 @@ data:
       msg = "Pods must have the 'app' label"
     }
 ```
-
 - Apply this ConfigMap to your cluster:
 ```bash
 kubectl apply -f opa-policies.yaml
 ```
-
 - Validate the OPA policy by creating a new Pod without the "app" label and see if OPA blocks the admission:
 ```bash
 kubectl run nginx --image nginx
 ```
-> The Pod creation should be denied with the error message defined in the OPA policy. 
+- The Pod creation should be denied with the error message defined in the OPA policy. 
 
 ### Add-on Summary
 #### **DevSecOps**
