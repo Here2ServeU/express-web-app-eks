@@ -183,7 +183,6 @@ kubectl create ns devsecops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns sre --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns finops --dry-run=client -o yaml | kubectl apply -f -
 kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
-kubectl create ns opa --dry-run=client -o yaml | kubectl apply -f -
 ```
 
 ### Helm Repositories
@@ -196,8 +195,6 @@ helm repo add grafana https://grafana.github.io/helm-charts
 helm repo add opentelemetry https://open-telemetry.github.io/opentelemetry-helm-charts
 helm repo add argo https://argoproj.github.io/argo-helm
 helm repo add kubecost https://kubecost.github.io/cost-analyzer/
-helm repo add kured https://weaveworks.github.io/kured/
-helm repo add openpolicyagent https://openpolicyagent.github.io/opa-helm-charts/charts
 helm repo update
 ```
 
@@ -212,47 +209,6 @@ helm -n devsecops install falco falcosecurity/falco
 #### SRE
 ```bash
 helm -n sre install argo-rollouts argo/argo-rollouts
-helm -n sre install kured kured/kured
-```
-> 1. For Kured, first create a file and name it, **kured.yaml**
-> 2. Add the following content:
-```yaml
-apiVersion: apps/v1
-kind: DaemonSet
-metadata:
-  name: kured
-  namespace: sre
-spec:
-  selector:
-    matchLabels:
-      name: kured
-  template:
-    metadata:
-      labels:
-        name: kured
-    spec:
-      containers:
-      - name: kured
-        image: weaveworks/kured:1.9.2
-        securityContext:
-          privileged: true
-        volumeMounts:
-        - name: dev
-          mountPath: /dev
-        - name: run
-          mountPath: /run
-      volumes:
-      - name: dev
-        hostPath:
-          path: /dev
-      - name: run
-        hostPath:
-          path: /run
-      hostPID: true
-```
-> 3. Apply the file to the EKS cluster:
-```bash
-kubectl apply -f k8s/kured.yaml -n sre
 ```
 
 #### FinOps
@@ -268,88 +224,6 @@ helm -n observability install promtail grafana/promtail
 helm -n observability install otel-operator opentelemetry/opentelemetry-operator
 ```
 
-#### OPA (Open Policy Agent)
-> 1. Create a file and name it, **opa.yaml**.
-> 2. Add the following content:
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: opa
-  namespace: opa
-spec:
-  replicas: 1
-  selector:
-    matchLabels:
-      app: opa
-  template:
-    metadata:
-      labels:
-        app: opa
-    spec:
-      containers:
-      - name: opa
-        image: openpolicyagent/opa:0.42.2
-        args:
-        - "run"
-        - "--server"
-        - "--addr=0.0.0.0:8181"
-        - "--log-level=debug"
-        - "/policies/main.rego"
-        volumeMounts:
-        - name: policies
-          mountPath: /policies
-          readOnly: true
-      volumes:
-      - name: policies
-        emptyDir: {}
----
-apiVersion: v1
-kind: Service
-metadata:
-  name: opa
-  namespace: opa
-spec:
-  selector:
-    app: opa
-  ports:
-  - protocol: TCP
-    port: 8181
-    targetPort: 8181
-```
-> 3. Apply the file to your EKS cluster:
-```bash
-kubectl apply -f opa.yaml -n opa
-```
-> 4. Configure OPA policies
-- Create your desired OPA policies as Kubernetes ConfigMaps in the opa namespace.
-- For example, use the following policy that enforces a specific label on all Pods and name it **opa-policies.yaml**:
-```yaml
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: opa-policies
-  namespace: opa
-data:
-  main.rego: |
-    package kubernetes.admission
-
-    deny[msg] {
-      input.review.kind.kind == "Pod"
-      not input.review.object.metadata.labels["app"]
-      msg = "Pods must have the 'app' label"
-    }
-```
-- Apply this ConfigMap to your cluster:
-```bash
-kubectl apply -f opa-policies.yaml
-```
-- Validate the OPA policy by creating a new Pod without the "app" label and see if OPA blocks the admission:
-```bash
-kubectl run nginx --image nginx
-```
-- The Pod creation should be denied with the error message defined in the OPA policy. 
-
 ### Add-on Summary
 #### **DevSecOps**
 - **Kyverno**: Admission control and policy enforcement for Kubernetes resources.
@@ -358,7 +232,6 @@ kubectl run nginx --image nginx
 
 #### **SRE (Site Reliability Engineering)**
 - **Argo Rollouts**: Progressive delivery and canary deployments.
-- **Kured**: Safe automated Kubernetes node reboots after OS updates.
 - **PagerDuty**: Real-time alerting and incident response integrated with Prometheus Alertmanager.
 
 #### **FinOps**
@@ -393,7 +266,6 @@ Expected output:
 - `prometheus` in `observability`
 - `grafana` in `observability`
 - `kubecost` in `finops`
-- `kured` in `sre`
 - `argo-rollouts` in `sre`
 - `opentelemetry` in `observability`
 - `pagerduty` in `observability` *(connected via Prometheus Alertmanager)*
@@ -532,7 +404,6 @@ helm uninstall pagerduty -n observability  # If installed via Helm
 
 helm uninstall kubecost -n finops
 
-helm uninstall kured -n sre
 helm uninstall argo-rollouts -n sre
 ```
 ### Delete Namespaces
