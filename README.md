@@ -252,7 +252,7 @@ spec:
 ```
 > 3. Apply the file to the EKS cluster:
 ```bash
-kubectl apply -f kured.yaml -n sre
+kubectl apply -f k8s/kured.yaml -n sre
 ```
 
 #### FinOps
