@@ -267,6 +267,15 @@ kubectl -n finops port-forward svc/opencost 9003:9003
 # Open http://localhost:9003
 ```
 
+### Optional: Single-Run Bootstrap Script
+- Use the bootstrap-observability-security-finops.sh located in the script directory
+- Configure the file to use the correct values for region, cluster name and Grafana Admin password
+- Run the following commands:
+```bash
+chmod +x scripts/bootstrap-observability-security-finops.sh
+REGION=<region> CLUSTER_NAME=<cluster> GRAFANA_ADMIN_PASS=<pass> bash/scripts/bootstrap-observability-security-finops.sh
+```
+
 ### Quick Validation
 ```bash
 # Kyverno policies loaded?
