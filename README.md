@@ -187,22 +187,53 @@ helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
 
 #### Trivy Operator (Image/Config Scanning)
 ```bash
-helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops \
-  --set trivy.ignoreUnfixed=true \
-  --set "trivy.severity=HIGH,CRITICAL"
+helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops
+--set trivy.ignoreUnfixed=true
+--set trivy.severity=HIGH,CRITICAL
 # View reports:
 kubectl get vulnerabilityreports -A
+# Verify install
+helm ls -n devsecops
+kubectl -n devsecops get pods -l app.kubernetes.io/name=trivy-operator
 ```
 
 #### Falco (Runtime Threat Detection)
-```bash
-# Use eBPF driver on EKS nodes
-helm upgrade --install falco falcosecurity/falco -n devsecops \
-  --set driver.enabled=true \
-  --set driver.kind=ebpf
+- Create this file, falco-values.yaml in the k8s/ directory and add the following code: 
+```yaml
+driver:
+  enabled: true
+  kind: modern_ebpf
 
-# Stream Falco alerts:
-kubectl -n devsecops logs -l app.kubernetes.io/name=falco -f
+falcoctl:
+  artifact:
+    install:
+      enabled: true
+    follow:
+      enabled: false
+  config:
+    artifact:
+      install:
+        refs:
+          - falco-rules:4
+          - ghcr.io/falcosecurity/plugins/plugin/container:0.3.6
+
+daemonset:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1024Mi
+```
+- Run this command to apply:
+```bash
+helm upgrade --install falco falcosecurity/falco -n devsecops -f falco-values.yaml
+```
+- Verify:
+```bash
+helm get values falco -n devsecops
+kubectl -n devsecops rollout status ds/falco
+kubectl -n devsecops logs -l app.kubernetes.io/name=falco -c falco --tail=100
 ```
 
 ### SRE/Observability
