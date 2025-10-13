@@ -177,249 +177,212 @@ Open the DNS name under `EXTERNAL-IP` in your browser.
 
 ## Step 7: Platform Add-ons with Helm
 
-### Add Namespaces
+### DevSecOps
+#### Kyverno (Policy Engine)
 ```bash
-kubectl create ns devsecops --dry-run=client -o yaml | kubectl apply -f -
-kubectl create ns sre --dry-run=client -o yaml | kubectl apply -f -
-kubectl create ns finops --dry-run=client -o yaml | kubectl apply -f -
-kubectl create ns observability --dry-run=client -o yaml | kubectl apply -f -
+helm upgrade --install kyverno kyverno/kyverno -n devsecops --create-namespace
+# Optional baseline policies (disallow :latest, require limits, etc.)
+helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
 ```
 
-### Helm Repositories
+#### Trivy Operator (Image/Config Scanning)
 ```bash
-helm repo add kyverno https://kyverno.github.io/kyverno/
-helm repo add aqua https://aquasecurity.github.io/helm-charts/
-helm repo add falcosecurity https://falcosecurity.github.io/charts
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm repo add grafana https://grafana.github.io/helm-charts
-helm repo add opentelemetry https://open-telemetry.github.io/opentelemetry-helm-charts
-helm repo add argo https://argoproj.github.io/argo-helm
-helm repo add kubecost https://kubecost.github.io/cost-analyzer/
-helm repo update
+helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops \
+  --set trivy.ignoreUnfixed=true \
+  --set "trivy.severity=HIGH,CRITICAL"
+# View reports:
+kubectl get vulnerabilityreports -A
 ```
 
-### Install Helm Charts into the Right Namespaces
-#### DevSecOps
+#### Falco (Runtime Threat Detection)
 ```bash
-helm -n devsecops install kyverno kyverno/kyverno
-helm -n devsecops install trivy-operator aqua/trivy-operator
-helm -n devsecops install falco falcosecurity/falco
+# Use eBPF driver on EKS nodes
+helm upgrade --install falco falcosecurity/falco -n devsecops \
+  --set driver.enabled=true \
+  --set driver.kind=ebpf
+
+# Stream Falco alerts:
+kubectl -n devsecops logs -l app.kubernetes.io/name=falco -f
 ```
 
-#### SRE
+### SRE/Observability
+#### kube-prometheus-stack (Prometheus, Alertmanager, Grafana)
 ```bash
-helm -n sre install argo-rollouts argo/argo-rollouts
+helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stack -n sre \
+  --set grafana.adminPassword="admin123" \
+  --set prometheus.prometheusSpec.scrapeInterval="30s"
 ```
-
-#### FinOps
+- Access Grafana locally:
 ```bash
-helm -n finops install kubecost kubecost/cost-analyzer
+kubectl -n sre port-forward svc/kube-prom-stack-grafana 3000:80
+# Open http://localhost:3000 (user: admin, pass: admin123)
 ```
 
-#### Observability
+#### Loki + Promtail (Cluster Logging)
 ```bash
-helm -n observability install kps prometheus-community/kube-prometheus-stack
-helm -n observability install loki grafana/loki
-helm -n observability install promtail grafana/promtail
-helm -n observability install otel-operator opentelemetry/opentelemetry-operator
+helm upgrade --install loki grafana/loki -n sre
+
+helm upgrade --install promtail grafana/promtail -n sre \
+  --set "config.clients[0].url=http://loki.sre.svc.cluster.local:3100/loki/api/v1/push"
 ```
+- Add Loki datasource in Grafana (if not auto-added):
+> URL: http://loki.sre.svc.cluster.local:3100
 
-### Add-on Summary
-#### **DevSecOps**
-- **Kyverno**: Admission control and policy enforcement for Kubernetes resources.
-- **Trivy**: Vulnerability scanning for container images and infrastructure as code (IaC).
-- **Falco**: Real-time runtime threat detection and alerting.
-
-#### **SRE (Site Reliability Engineering)**
-- **Argo Rollouts**: Progressive delivery and canary deployments.
-- **PagerDuty**: Real-time alerting and incident response integrated with Prometheus Alertmanager.
-
-#### **FinOps**
-- **Kubecost**: Kubernetes cost visibility, allocation, and optimization insights.
-
-#### **Observability**
-- **Prometheus + Grafana**: Metrics collection, alerting, and visualization dashboards.
-- **Loki + Promtail**: Lightweight log aggregation and querying in Grafana.
-- **OpenTelemetry**: Vendor-neutral framework for collecting distributed traces, metrics, and logs.
-
----
-
-## Validate All Tools & Access Dashboards
-
-To validate that all tools are installed and access monitoring dashboards like Grafana or Prometheus, follow these steps:
-
----
-
-### How to Validate Helm-Based Add-Ons Are Installed
-
-**1. Check Helm Releases in Each Namespace**
-
-Use this to verify all Helm charts were installed:
-
+#### Tempo (traces) and OpenTelemetry Operator (Optional)
 ```bash
-helm list -A
+helm upgrade --install tempo grafana/tempo -n sre
+helm upgrade --install opentelemetry-operator opentelemetry/opentelemetry-operator -n sre
+# You can deploy a Collector later to export traces to Tempo.
 ```
 
-Expected output:
-- `kyverno` in `devsecops`
-- `falco` in `devsecops`
-- `prometheus` in `observability`
-- `grafana` in `observability`
-- `kubecost` in `finops`
-- `argo-rollouts` in `sre`
-- `opentelemetry` in `observability`
-- `pagerduty` in `observability` *(connected via Prometheus Alertmanager)*
-
----
-
-**2. Verify Kubernetes Resources**
-
-Use `kubectl` to confirm the deployments, pods, and services are up:
-
+### FinOps
+#### Option A: Kubecost (Recommended)
+- Create a values file for Kubecost to use your existing Prometheus.
+- Save as, **kubecost-values.yaml**
+```
+kubecostProductConfigs:
+  clusterName: "<YOUR_EKS_CLUSTER_NAME>"
+prometheus:
+  enabled: false
+  fqdn: "http://kube-prom-stack-kube-p-prometheus.sre.svc:9090"
+# NOTE: Service name can vary by chart version.
+# Verify with: kubectl -n sre get svc | grep prom
+```
+- Install Kubecost
 ```bash
-kubectl get all -n devsecops
-kubectl get all -n observability
-kubectl get all -n finops
-kubectl get all -n sre
+helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f kubecost-values.yaml
 ```
+##### Tips for AWS cost accuracy: 
+- Start with in-cluster estimates; later integrate with AWS CUR/Billing APIs.
+- Use consistent labels/tags (team, env, app) for showback/chargeback.
 
-Look for `Running` or `Completed` pods and `READY` status.
-
----
-
-### How to Access Dashboards (Grafana, Prometheus, Kubecost)
-
-> You’ll need `kubectl` port-forwarding to securely access dashboards from your local machine.
-
----
-
-#### A. Grafana Dashboard
-
+#### Option B: OpenCost (lighter weight)
 ```bash
-kubectl port-forward -n observability svc/grafana 3000:80
+helm upgrade --install opencost opencost/opencost -n finops \
+  --set opencost.prometheus.internal.serviceName="kube-prom-stack-kube-p-prometheus" \
+  --set opencost.prometheus.internal.namespaceName="sre" \
+  --set opencost.prometheus.internal.port="9090"
+
+kubectl -n finops port-forward svc/opencost 9003:9003
+# Open http://localhost:9003
 ```
 
-Access:
-```
-http://localhost:3000
-```
-
-Default login (if not customized via `values.yaml`):
-- Username: `admin`
-- Password: `prom-operator` or check secret:
-
+### Quick Validation
 ```bash
-kubectl get secret -n observability grafana -o jsonpath="{.data.admin-password}" | base64 --decode
+# Kyverno policies loaded?
+kubectl -n devsecops get cpol,pol
+
+# Trivy reports appearing?
+kubectl get vulnerabilityreports -A | head
+
+# Falco running?
+kubectl -n devsecops get pods -l app.kubernetes.io/name=falco
+
+# Prometheus targets:
+# (port-forward Prometheus if desired; or check via Grafana)
+kubectl -n sre get svc | grep prometheus
+
+# Grafana dashboards (port-forward above)
+# Visit http://localhost:3000 and check Kubernetes/Node/Pod dashboards
+
+# Loki reachable?
+kubectl -n sre port-forward svc/loki 3100:3100
+# In Grafana, query logs via Loki datasource
+
+# Kubecost reachable?
+# Visit http://localhost:9090 (after port-forward)
 ```
 
----
-
-#### B. Prometheus UI
-
-```bash
-kubectl port-forward -n observability svc/prometheus-server 9090:80
+### Sample Kyverno Policies (Apply to Improve Hygiene)
+- Save as **disallow-latest.yaml**
+```yaml
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest
+spec:
+  validationFailureAction: enforce
+  rules:
+    - name: require-not-latest
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+      validate:
+        message: "Using 'latest' tag is not allowed."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"
 ```
 
-Access:
+- Save as **require-requests-limits.yaml**
+```yaml
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: require-requests-limits
+spec:
+  validationFailureAction: enforce
+  rules:
+    - name: check-resources
+      match:
+        any:
+          - resources:
+              kinds: ["Pod"]
+      validate:
+        message: "Containers must set resources.requests and resources.limits."
+        pattern:
+          spec:
+            containers:
+              - resources:
+                  requests:
+                    memory: "?*"
+                    cpu: "?*"
+                  limits:
+                    memory: "?*"
+                    cpu: "?*"
 ```
-http://localhost:9090
+- Apply:
 ```
-
-Sample metrics to query:
-```
-up
-node_cpu_seconds_total
-container_memory_usage_bytes
-```
-
----
-
-#### C. Kubecost Dashboard (Cost Analysis)
-
-```bash
-kubectl port-forward -n finops svc/kubecost-cost-analyzer 9091:9090
-```
-
-Access:
-```
-http://localhost:9091
-```
-
-Insights:
-- Cluster cost breakdown
-- Workload cost trends
-- Monthly savings recommendations
-
----
-
-#### D. PagerDuty (Connected via Alertmanager)
-
-1. Prometheus Alertmanager is usually installed alongside Prometheus.
-2. PagerDuty integration uses a **receiver config** inside Alertmanager YAML:
-   - You must configure this manually or via `Helm values.yaml`.
-3. To verify:
-
-```bash
-kubectl -n observability get secret alertmanager-prometheus-alertmanager -o yaml
+kubectl apply -f disallow-latest.yaml
+kubectl apply -f require-requests-limits.yaml
 ```
 
-Decode and review `alertmanager.yaml` to confirm the PagerDuty webhook exists.
-
----
-
-### Optional: Check Logs via Loki
-
-If you’ve installed Loki and Promtail:
-
-```bash
-kubectl port-forward -n observability svc/loki 3100:3100
-```
-
-Inside Grafana:
-- Navigate to **Explore**
-- Choose **Loki** as the data source
-- Search using:
-
-```logql
-{job="express-web-app"}
-```
+### Production Tips
+- Pin chart versions with --version for reproducible installs.
+- Use Ingress/ALB (AWS Load Balancer Controller) for team access (instead of port-forward).
+- Enable IRSA for any component needing AWS API access.
+- Persist data: set persistent volumes for Grafana/Loki/Tempo where appropriate.
+- Store Helm values and policies in Git; manage releases via GitOps (Argo CD or Flux).
+- Limit access to Grafana/Kubecost with auth and network policies.
 
 ---
 
 ## Step 8: Cleanup
 
 ### Uninstall Helm Charts and Resources
-To clean up your environment after testing or demoing, you can uninstall the Helm releases and delete associated Kubernetes namespaces.
-
-Use the following `helm uninstall` commands to remove the charts:
-
+- Run only if you wish to remove the stack.
 ```bash
-helm uninstall kyverno -n devsecops
-helm uninstall falco -n devsecops
+# DevSecOps
+helm uninstall kyverno -n devsecops || true
+helm uninstall kyverno-policies -n devsecops || true
+helm uninstall trivy-operator -n devsecops || true
+helm uninstall falco -n devsecops || true
 
-helm uninstall prometheus -n observability
-helm uninstall grafana -n observability
-helm uninstall opentelemetry-collector -n observability
-helm uninstall pagerduty -n observability  # If installed via Helm
+# SRE / Observability
+helm uninstall kube-prom-stack -n sre || true
+helm uninstall loki -n sre || true
+helm uninstall promtail -n sre || true
+helm uninstall tempo -n sre || true
+helm uninstall opentelemetry-operator -n sre || true
 
-helm uninstall kubecost -n finops
+# FinOps
+helm uninstall kubecost -n finops || true
+helm uninstall opencost -n finops || true
 
-helm uninstall argo-rollouts -n sre
-```
-### Delete Namespaces
-
-```bash
-kubectl delete ns devsecops --ignore-not-found
-kubectl delete ns observability --ignore-not-found
-kubectl delete ns finops --ignore-not-found
-kubectl delete ns sre --ignore-not-found
-helm list -A                                       # To validate the removal of all helm resources
-kubectl get all -A                                 # To validate the removal of namespaces
-```
-
-> Note: If PagerDuty was installed via direct config to Alertmanager, you may need to delete the related alertmanager secret or config map:
-```bash
-kubectl -n observability delete secret alertmanager-prometheus-alertmanager
+# Namespaces (optional)
+kubectl delete ns devsecops sre finops
 ```
 
 ### Delete EKS Cluster and ECR
