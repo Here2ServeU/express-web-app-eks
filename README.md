@@ -236,6 +236,8 @@ kubectl -n devsecops rollout status ds/falco
 kubectl -n devsecops logs -l app.kubernetes.io/name=falco -c falco --tail=100
 ```
 
+---
+
 ### SRE/Observability
 #### kube-prometheus-stack (Prometheus, Alertmanager, Grafana)
 ```bash
@@ -281,7 +283,179 @@ kubectl port-forward -n sre svc/kube-prom-stack-grafana 3000:80
 ```
 - Go to http://localhost:3000/ to view the Dashboard
 
+---
+
 ### FinOps
+
+#### Create and Attach the IAM Role for EBS CSI Controller if Not Attached to the User
+- Use this policy and attach to the IAM Role to create the resources:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "cloudformation:*",
+        "iam:*",
+        "eks:*",
+        "sts:*",
+        "ec2:*"
+      ],
+      "Resource": "*"
+    }
+  ]
+}
+```
+- Follow these steps:
+> 1.	Go to AWS Console → IAM → Users → t2s-user → Add permissions → Create inline policy
+> 2.	Paste the JSON above.
+>	3.	Save → Attach.
+
+#### AWS EBS CSI Driver Setup for EKS
+
+- The **AWS EBS CSI Driver** enables Kubernetes workloads on **Amazon EKS** to dynamically provision and manage Amazon Elastic Block Store (EBS) volumes.  
+- Starting with **EKS v1.23**, this driver must be installed separately.
+
+
+#### Create IAM Service Account for the EBS CSI Controller
+
+- This IAM service account grants the EBS CSI Controller permission to create, attach, tag, and delete EBS volumes on your behalf.
+
+```bash
+eksctl create iamserviceaccount   --name ebs-csi-controller-sa   --namespace kube-system   --cluster <YOUR_EKS_CLUSTER_NAME>   --attach-policy-arn arn:aws:iam::<ACCOUNT_ID>:policy/AmazonEBSCSIDriverPolicy   --approve   --override-existing-serviceaccounts
+```
+
+> **Tip:**  
+> If your IAM user doesn’t have CloudFormation or IAM privileges, create the IAM role manually in the AWS Console and link it to your EKS OIDC provider.  
+> Then annotate the service account with that IAM role using:
+>
+> ```bash
+> kubectl annotate serviceaccount ebs-csi-controller-sa >   -n kube-system >   eks.amazonaws.com/role-arn=arn:aws:iam::<ACCOUNT_ID>:role/AmazonEKS_EBS_CSI_DriverRole --overwrite
+> ```
+
+#### Install or Upgrade the AWS EBS CSI Driver Using Helm
+
+- Once the IAM service account exists, install (or upgrade) the driver in the `kube-system` namespace:
+
+```bash
+helm repo add aws-ebs-csi-driver https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+helm repo update
+
+helm upgrade --install aws-ebs-csi-driver aws-ebs-csi-driver/aws-ebs-csi-driver   -n kube-system   --set controller.serviceAccount.create=false   --set controller.serviceAccount.name=ebs-csi-controller-sa
+```
+
+> **Notes:**
+> - The flag `controller.serviceAccount.create=false` tells Helm to use your existing IAM-bound service account instead of creating a new one.
+> - Verify the installation:
+>
+>   ```bash
+>   kubectl get pods -n kube-system | grep ebs
+>   ```
+>
+>   You should see controller pods showing `6/6 Running`.
+
+#### Validate the Installation
+
+- Check that the driver has been registered:
+```bash
+kubectl get csidrivers
+```
+
+- Expected output:
+```
+NAME              ATTACHREQUIRED   PODINFOONMOUNT   MODE       AGE
+ebs.csi.aws.com   true             false            Persistent 5m
+```
+
+- Then confirm pods:
+```bash
+kubectl get pods -n kube-system | grep ebs
+```
+
+- Expected output:
+```
+ebs-csi-controller-xxxxx   6/6   Running   0   1m
+ebs-csi-node-xxxxx         3/3   Running   0   1m
+```
+
+#### Test Dynamic Volume Provisioning
+
+(Optional) Test by creating a small PersistentVolumeClaim:
+
+```yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ebs-test
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: gp2
+```
+
+Apply and check status:
+
+```bash
+kubectl apply -f ebs-test.yaml
+kubectl get pvc ebs-test
+```
+
+Expected result:
+```
+NAME       STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
+ebs-test   Bound    pvc-xxxxxx                                 1Gi        RWO            gp2            30s
+```
+
+#### Troubleshooting
+
+If the controller pods crash or stay in `CrashLoopBackOff`:
+
+- **Verify IAM binding**
+  ```bash
+  kubectl get sa ebs-csi-controller-sa -n kube-system -o yaml | grep eks.amazonaws.com/role-arn
+  ```
+
+- **Restart controller pods**
+  ```bash
+  kubectl delete pods -n kube-system -l app=ebs-csi-controller
+  ```
+
+- **Check logs**
+  ```bash
+  kubectl logs -n kube-system deployment/ebs-csi-controller --all-containers --tail=50
+  ```
+
+Common errors and fixes:
+
+| Error | Description | Fix |
+|-------|--------------|-----|
+| `UnauthorizedOperation: ec2:DescribeAvailabilityZones` | Missing IAM policy or unannotated SA | Ensure SA has correct IAM role |
+| `region not found` | Missing AWS_REGION env var | Add region via Helm set flag |
+| `CrashLoopBackOff` | Outdated pods still using old SA | Delete and redeploy driver |
+
+
+#### Verification Summary
+
+| Component | Expected Status | Purpose |
+|------------|----------------|----------|
+| `ebs-csi-controller` | 6/6 Running | Manages EBS volume lifecycle |
+| `ebs-csi-node` | 3/3 Running | Mounts EBS volumes on nodes |
+| `ebs-csi-controller-sa` | Annotated | Linked to IAM role with permissions |
+| `kubecost-cost-analyzer PVC` | Bound | Verifies dynamic provisioning works |
+
+#### Quick Verification Command
+
+```bash
+kubectl get pods -n kube-system | grep ebs && kubectl get pvc -A | grep Bound
+```
+
+If all pods are `Running` and PVCs are `Bound`, the **EBS CSI Driver** is successfully configured
+
+
 #### Option A: Kubecost (Recommended)
 - Create a values file for Kubecost to use your existing Prometheus.
 - Save as, **kubecost-values.yaml**
@@ -296,7 +470,11 @@ prometheus:
   # Verify with:
   #   kubectl -n sre get svc | grep prometheus
 ```
-- Install Kubecost
+- Create the **finops** namespace
+```bash
+kubectl create namespace finops
+```
+- Install **Kubecost**
 ```bash
 helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f k8s/kubecost-values.yaml
 ```
@@ -315,6 +493,8 @@ kubectl -n finops port-forward svc/opencost 9003:9003
 # Open http://localhost:9003
 ```
 
+---
+
 ### Optional: Single-Run Bootstrap Script
 - Use the bootstrap-observability-security-finops.sh located in the script directory
 - Configure the file to use the correct values for region, cluster name and Grafana Admin password
@@ -323,6 +503,8 @@ kubectl -n finops port-forward svc/opencost 9003:9003
 chmod +x scripts/bootstrap-observability-security-finops.sh
 REGION=<region> CLUSTER_NAME=<cluster> GRAFANA_ADMIN_PASS=<pass> bash/scripts/bootstrap-observability-security-finops.sh
 ```
+
+---
 
 ### Quick Validation
 ```bash
