@@ -187,9 +187,9 @@ helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
 
 #### Trivy Operator (Image/Config Scanning)
 ```bash
-helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops
---set trivy.ignoreUnfixed=true
---set trivy.severity=HIGH,CRITICAL
+helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops \
+  --set trivy.ignoreUnfixed=true \
+  --set 'trivy.severity={HIGH,CRITICAL}'
 # View reports:
 kubectl get vulnerabilityreports -A
 # Verify install
@@ -227,7 +227,7 @@ daemonset:
 ```
 - Run this command to apply:
 ```bash
-helm upgrade --install falco falcosecurity/falco -n devsecops -f falco-values.yaml
+helm upgrade --install falco falcosecurity/falco -n devsecops -f k8s/falco-values.yaml
 ```
 - Verify:
 ```bash
@@ -239,6 +239,7 @@ kubectl -n devsecops logs -l app.kubernetes.io/name=falco -c falco --tail=100
 ### SRE/Observability
 #### kube-prometheus-stack (Prometheus, Alertmanager, Grafana)
 ```bash
+kubectl create namespace sre
 helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stack -n sre \
   --set grafana.adminPassword="admin123" \
   --set prometheus.prometheusSpec.scrapeInterval="30s"
@@ -246,7 +247,7 @@ helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stac
 - Access Grafana locally:
 ```bash
 kubectl -n sre port-forward svc/kube-prom-stack-grafana 3000:80
-# Open http://localhost:3000 (user: admin, pass: admin123)
+# Open http://localhost:3000 (user: admin, pass: admin123), then change your password
 ```
 
 #### Loki + Promtail (Cluster Logging)
@@ -261,10 +262,24 @@ helm upgrade --install promtail grafana/promtail -n sre \
 
 #### Tempo (traces) and OpenTelemetry Operator (Optional)
 ```bash
-helm upgrade --install tempo grafana/tempo -n sre
-helm upgrade --install opentelemetry-operator opentelemetry/opentelemetry-operator -n sre
-# You can deploy a Collector later to export traces to Tempo.
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+helm upgrade --install loki grafana/loki-stack -n sre \
+  --set grafana.enabled=false \
+  --set promtail.enabled=true \
+  --set loki.persistence.enabled=false
+
+# Validate
+kubectl get pods -n sre | grep promtail
+
+# Confirm Logs are Flowing
+kubectl logs -n sre -l app.kubernetes.io/name=promtail --tail=20
 ```
+- Check the metrics/logs on Grafana
+```bash
+kubectl port-forward -n sre svc/kube-prom-stack-grafana 3000:80
+```
+- Go to http://localhost:3000/ to view the Dashboard
 
 ### FinOps
 #### Option A: Kubecost (Recommended)
