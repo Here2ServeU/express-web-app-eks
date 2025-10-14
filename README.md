@@ -298,7 +298,7 @@ prometheus:
 ```
 - Install Kubecost
 ```bash
-helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f kubecost-values.yaml
+helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f k8s/kubecost-values.yaml
 ```
 ##### Tips for AWS cost accuracy: 
 - Start with in-cluster estimates; later integrate with AWS CUR/Billing APIs.
