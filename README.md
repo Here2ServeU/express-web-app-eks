@@ -288,11 +288,13 @@ kubectl port-forward -n sre svc/kube-prom-stack-grafana 3000:80
 ```
 kubecostProductConfigs:
   clusterName: "<YOUR_EKS_CLUSTER_NAME>"
+
 prometheus:
   enabled: false
-  fqdn: "http://kube-prom-stack-kube-p-prometheus.sre.svc:9090"
-# NOTE: Service name can vary by chart version.
-# Verify with: kubectl -n sre get svc | grep prom
+  fqdn: "http://kube-prom-stack-kube-prome-prometheus.sre.svc.cluster.local:9090"
+  # NOTE: Service name can vary by chart version.
+  # Verify with:
+  #   kubectl -n sre get svc | grep prometheus
 ```
 - Install Kubecost
 ```bash
