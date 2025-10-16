@@ -1,10 +1,10 @@
-# 🌍 Enterprise-Grade Express App Deployment on AWS EKS with ALB
+# Enterprise-Grade Express App Deployment on AWS EKS with ALB
 
 *A complete, beginner-friendly guide to deploying a production-ready Express.js stack on AWS using Terraform, EKS, Docker, and Helm — enhanced with DevSecOps, SRE, FinOps, and Observability integrations inspired by Fortune 500 infrastructure standards.*
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
 This project provisions a **production-style Express Web Application** on **AWS EKS** and integrates enterprise tools for security, reliability, observability, and cost management.
 
@@ -23,7 +23,7 @@ This project provisions a **production-style Express Web Application** on **AWS 
 
 ---
 
-## 🧰 Prerequisites
+## Prerequisites
 
 Before starting, ensure these tools are installed on your local machine:
 
@@ -48,7 +48,7 @@ export ENVIRONMENT="dev"
 
 ---
 
-## 🧑‍💻 Step 1: Configure Terraform Backend
+## Step 1: Configure Terraform Backend
 
 **Path:** `terraform/backend`
 
@@ -62,7 +62,7 @@ This creates an S3 bucket and DynamoDB table for remote state and locking.
 
 ---
 
-## 🐳 Step 2: Build and Push the Docker Image to ECR
+## Step 2: Build and Push the Docker Image to ECR
 
 **Path:** `terraform/ecr`
 
@@ -82,7 +82,7 @@ Output example:
 
 ---
 
-## ☁️ Step 3: Provision EKS and ALB Infrastructure
+## Step 3: Provision EKS and ALB Infrastructure
 
 **Path:** `terraform/eks`
 
@@ -100,7 +100,7 @@ This provisions:
 
 ---
 
-## 🔐 Step 4: Configure kubectl Access
+## Step 4: Configure kubectl Access
 
 ```bash
 aws eks update-kubeconfig --region $AWS_REGION --name t2s-eks
@@ -111,7 +111,7 @@ kubectl get nodes
 
 ---
 
-## 🚀 Step 5: Deploy the Express App to EKS
+## Step 5: Deploy the Express App to EKS
 
 Edit the deployment image in `k8s/deployment.yaml`:
 
@@ -138,7 +138,7 @@ Visit the DNS name listed under `EXTERNAL-IP` in your browser.
 
 ---
 
-## 🧩 Step 6: Install DevSecOps Add-ons with Helm
+## Step 6: Install DevSecOps Add-ons with Helm
 
 ### Kyverno — Policy Engine
 ```bash
@@ -164,7 +164,7 @@ kubectl -n devsecops logs -l app.kubernetes.io/name=falco -c falco --tail=100
 
 ---
 
-## 🧠 Step 7: Add SRE and Observability Tools
+## Step 7: Add SRE and Observability Tools
 
 ### Prometheus + Grafana Stack
 ```bash
@@ -186,7 +186,7 @@ helm upgrade --install promtail grafana/promtail -n sre   --set "config.clients[
 
 ---
 
-## 💰 Step 8: Configure FinOps (Kubecost)
+## Step 8: Configure FinOps (Kubecost)
 
 Create `k8s/kubecost-values.yaml`:
 
@@ -214,7 +214,7 @@ kubectl port-forward -n finops deployment/kubecost-cost-analyzer 9090
 
 ---
 
-## ⚡ Step 9: Enable AWS EBS CSI Driver (Persistent Storage)
+## Step 9: Enable AWS EBS CSI Driver (Persistent Storage)
 
 1. Create IAM service account:
 ```bash
