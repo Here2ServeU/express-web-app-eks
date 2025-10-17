@@ -138,44 +138,50 @@ Visit the DNS name listed under `EXTERNAL-IP` in your browser.
 
 ---
 
-## Step 6: Install DevSecOps Add-ons with Helm
+## **Step 6 — Enable DevSecOps Stack**
+
+### Namespace Setup
+```bash
+kubectl create namespace devsecops
+```
 
 ### Kyverno — Policy Engine
 ```bash
+helm repo add kyverno https://kyverno.github.io/kyverno/
+helm repo update
 helm upgrade --install kyverno kyverno/kyverno -n devsecops --create-namespace
 helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
+kubectl get pods -n devsecops | grep kyverno
 ```
 
 ### Trivy Operator — Vulnerability & Config Scanning
 ```bash
-helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops   --set trivy.ignoreUnfixed=true   --set 'trivy.severity={HIGH,CRITICAL}'
+helm repo add aqua https://aquasecurity.github.io/helm-charts/
+helm repo update
+helm upgrade --install trivy-operator aqua/trivy-operator   -n devsecops --set trivy.ignoreUnfixed=true   --set "trivy.severity={HIGH,CRITICAL}"
+kubectl get vulnerabilityreports -A
 ```
 
 ### Falco — Runtime Threat Detection
-Create `k8s/falco-values.yaml` and add Falco configurations, then install:
+Create `k8s/falco-values.yaml` and install:
 ```bash
+helm repo add falcosecurity https://falcosecurity.github.io/charts
 helm upgrade --install falco falcosecurity/falco -n devsecops -f k8s/falco-values.yaml
-```
-
-Verify Falco logs:
-```bash
 kubectl -n devsecops logs -l app.kubernetes.io/name=falco -c falco --tail=100
 ```
 
 ---
 
-## Step 7: Add SRE and Observability Tools
+## **Step 7 — Add Observability & Reliability Tools**
 
 ### Prometheus + Grafana Stack
 ```bash
 kubectl create namespace sre
-helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stack -n sre   --set grafana.adminPassword="admin123"   --set prometheus.prometheusSpec.scrapeInterval="30s"
-```
-
-Access Grafana:
-```bash
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
+helm repo update
+helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stack   -n sre --set grafana.adminUser="admin" --set grafana.adminPassword="admin123"
 kubectl -n sre port-forward svc/kube-prom-stack-grafana 3000:80
-# Visit http://localhost:3000 (user: admin / pass: admin123)
 ```
 
 ### Loki + Promtail (Logging)
@@ -184,52 +190,33 @@ helm upgrade --install loki grafana/loki -n sre
 helm upgrade --install promtail grafana/promtail -n sre   --set "config.clients[0].url=http://loki.sre.svc.cluster.local:3100/loki/api/v1/push"
 ```
 
----
-
-## Step 8: Configure FinOps (Kubecost)
-
-Create `k8s/kubecost-values.yaml`:
-
-```yaml
-kubecostProductConfigs:
-  clusterName: "<YOUR_EKS_CLUSTER_NAME>"
-
-prometheus:
-  enabled: false
-  fqdn: "http://kube-prom-stack-kube-prome-prometheus.sre.svc.cluster.local:9090"
+### New Relic (APM, Tracing, Dashboards)
+```bash
+helm repo add newrelic https://helm-charts.newrelic.com
+export NEW_RELIC_API_KEY=<YOUR_KEY>
+export CLUSTER_NAME="t2s-eks"
+helm upgrade --install newrelic-bundle newrelic/nri-bundle -n sre   --set global.licenseKey=$NEW_RELIC_API_KEY --set global.cluster=$CLUSTER_NAME
 ```
 
-Then install Kubecost:
+---
 
+## **Step 8 — FinOps with Kubecost**
 ```bash
+helm repo add kubecost https://kubecost.github.io/cost-analyzer/
+helm repo update
 kubectl create namespace finops
 helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f k8s/kubecost-values.yaml
-```
-
-Access Kubecost:
-```bash
-kubectl port-forward -n finops deployment/kubecost-cost-analyzer 9090
-# Visit http://localhost:9090
+kubectl -n finops port-forward deployment/kubecost-cost-analyzer 9090
 ```
 
 ---
 
-## Step 9: Enable AWS EBS CSI Driver (Persistent Storage)
-
-1. Create IAM service account:
+## **Step 9 — Persistent Storage (EBS CSI Driver)**
 ```bash
-eksctl create iamserviceaccount   --name ebs-csi-controller-sa   --namespace kube-system   --cluster <YOUR_EKS_CLUSTER_NAME>   --attach-policy-arn arn:aws:iam::<ACCOUNT_ID>:policy/AmazonEBSCSIDriverPolicy   --approve   --override-existing-serviceaccounts
-```
-
-2. Install driver via Helm:
-```bash
+eksctl create iamserviceaccount   --name ebs-csi-controller-sa   --namespace kube-system   --cluster t2s-eks   --attach-policy-arn arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy   --approve
 helm repo add aws-ebs-csi-driver https://kubernetes-sigs.github.io/aws-ebs-csi-driver
 helm repo update
-helm upgrade --install aws-ebs-csi-driver aws-ebs-csi-driver/aws-ebs-csi-driver   -n kube-system   --set controller.serviceAccount.create=false   --set controller.serviceAccount.name=ebs-csi-controller-sa
-```
-
-3. Validate pods:
-```bash
+helm upgrade --install aws-ebs-csi-driver aws-ebs-csi-driver/aws-ebs-csi-driver   -n kube-system --set controller.serviceAccount.create=false   --set controller.serviceAccount.name=ebs-csi-controller-sa
 kubectl get pods -n kube-system | grep ebs
 ```
 
@@ -264,16 +251,8 @@ cd terraform/eks && terraform destroy -auto-approve
 
 ---
 
-## Summary
-
-| Layer | Tools | Purpose |
-|-------|--------|----------|
-| **App Layer** | Express.js + Docker | Web Application |
-| **Infra Layer** | Terraform + EKS + ALB | Cloud foundation |
-| **DevSecOps** | Kyverno, Trivy, Falco | Security & compliance |
-| **SRE/Observability** | Prometheus, Grafana, Loki | Monitoring & alerting |
-| **FinOps** | Kubecost | Cost visibility |
-| **Storage** | EBS CSI Driver | Persistent volumes |
+## **Outcome**
+A secure, observable, and cost-optimized Express.js deployment aligned with **T2S Observability & Platform Engineering Framework (2025)**.
 
 ---
 
