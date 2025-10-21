@@ -138,24 +138,118 @@ Visit the DNS name listed under `EXTERNAL-IP` in your browser.
 
 ---
 
-## 6) Install Recommended EBS CSI Add-on
+## Step 6: Install Recommended EBS CSI Add-on
 
 Use the AWS-managed add-on (recommended):
 
 ```bash
-aws eks create-addon   --cluster-name ${CLUSTER_NAME}   --addon-name aws-ebs-csi-driver   --region ${AWS_REGION}
+aws eks create-addon --cluster-name ${CLUSTER_NAME} --addon-name aws-ebs-csi-driver --region ${AWS_REGION}
 ```
 
 Verify readiness:
 
 ```bash
-aws eks describe-addon   --cluster-name ${CLUSTER_NAME}   --addon-name aws-ebs-csi-driver   --region ${AWS_REGION}   --query "addon.status"
+aws eks describe-addon --cluster-name ${CLUSTER_NAME} --addon-name aws-ebs-csi-driver --region ${AWS_REGION} --query "addon.status"
 kubectl get pods -n kube-system | grep ebs
+```
+
+### Manual Configuration (if needed)
+
+If the add-on doesn’t automatically configure, use the steps below to set up the EBS CSI Driver manually with IAM Role and ServiceAccount binding.
+
+
+### 1️. Create the Trust Policy File
+
+```bash
+mkdir -p policies
+nano policies/ebs_csi_trust_policy.json
+```
+
+Paste this content:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::730335276920:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/17E08011DA5A6EF1EC7F302FE65309E8"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "oidc.eks.us-east-1.amazonaws.com/id/17E08011DA5A6EF1EC7F302FE65309E8:sub": "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+        }
+      }
+    }
+  ]
+}
+```
+
+### 2️. Create the IAM Role
+
+```bash
+aws iam create-role --role-name AmazonEKS_EBS_CSI_DriverRole --assume-role-policy-document file://policies/ebs_csi_trust_policy.json
+```
+
+### 3️. Attach the AWS-Managed Policy
+
+```bash
+aws iam attach-role-policy --role-name AmazonEKS_EBS_CSI_DriverRole --policy-arn arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy
+```
+
+### 4️. Annotate the Kubernetes Service Account
+
+```bash
+kubectl annotate serviceaccount ebs-csi-controller-sa -n kube-system eks.amazonaws.com/role-arn=arn:aws:iam::730335276920:role/AmazonEKS_EBS_CSI_DriverRole --overwrite
+```
+
+### 5️. Restart the EBS CSI Controller Pods
+
+```bash
+kubectl delete pods -n kube-system -l app=ebs-csi-controller
+```
+
+
+### 6️. Verify EBS CSI Deployment
+
+```bash
+kubectl get pods -n kube-system | grep ebs
+```
+
+Expected:
+```
+ebs-csi-controller-xxxxx   6/6   Running
+ebs-csi-node-xxxxx         3/3   Running
+```
+
+### 7️. Confirm Role Annotation
+
+```bash
+kubectl get sa ebs-csi-controller-sa -n kube-system -o yaml | grep role-arn
+```
+
+Expected:
+```
+eks.amazonaws.com/role-arn: arn:aws:iam::730335276920:role/AmazonEKS_EBS_CSI_DriverRole
+```
+
+### 8️. Verify IAM Policy Attachment
+
+```bash
+aws iam list-attached-role-policies --role-name AmazonEKS_EBS_CSI_DriverRole
+```
+
+Expected:
+```
+AmazonEBSCSIDriverPolicy
 ```
 
 ---
 
-## 7) DevSecOps Add-ons (Kyverno, Trivy, Falco)
+
+## Step 7: DevSecOps Add-ons (Kyverno, Trivy, Falco)
 
 ```bash
 kubectl create namespace devsecops
@@ -183,7 +277,7 @@ helm upgrade --install falco falcosecurity/falco -n devsecops -f k8s/falco-value
 
 ---
 
-## 8) SRE & Observability (Prometheus, Grafana, Loki)
+## Step 8: SRE & Observability (Prometheus, Grafana, Loki)
 
 ```bash
 kubectl create namespace sre
@@ -202,7 +296,7 @@ helm upgrade --install loki-stack grafana/loki-stack -n sre --set grafana.enable
 
 ---
 
-## 9) FinOps (Kubecost)
+## Step 9: FinOps (Kubecost)
 
 ```bash
 kubectl create namespace finops
