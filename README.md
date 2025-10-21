@@ -266,7 +266,11 @@ helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
 ### Trivy
 ```bash
 helm repo add aqua https://aquasecurity.github.io/helm-charts/
-helm upgrade --install trivy-operator aqua/trivy-operator -n devsecops   --set trivy.ignoreUnfixed=true --set-string trivy.severity=HIGH,CRITICAL
+helm repo update
+helm upgrade --install trivy-operator aqua/trivy-operator \
+  -n devsecops \
+  --set trivy.ignoreUnfixed=true \
+  --set "trivy.severity={HIGH,CRITICAL}"
 ```
 
 ### Falco
