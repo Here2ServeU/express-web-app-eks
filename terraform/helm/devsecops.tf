@@ -1,50 +1,38 @@
-resource "kubernetes_namespace" "devsecops" {
+resource "kubernetes_namespace" "sre" {
   metadata {
-    name = var.namespace_devsecops
+    name = var.namespace_sre
   }
 }
 
-resource "helm_release" "kyverno" {
-  name       = "kyverno"
-  repository = "https://kyverno.github.io/kyverno/"
-  chart      = "kyverno"
-  namespace  = var.namespace_devsecops
-  timeout          = 900   # 15 minutes
-  wait             = true
-  recreate_pods    = true
-  force_update     = true
-  cleanup_on_fail  = true
-}
+resource "helm_release" "prometheus_stack" {
+  name       = "kube-prom-stack"
+  repository = "https://prometheus-community.github.io/helm-charts"
+  chart      = "kube-prometheus-stack"
+  namespace  = var.namespace_sre
 
-resource "helm_release" "kyverno_policies" {
-  name       = "kyverno-policies"
-  repository = "https://kyverno.github.io/kyverno/"
-  chart      = "kyverno-policies"
-  namespace  = var.namespace_devsecops
-  depends_on = [helm_release.kyverno]
-}
-
-resource "helm_release" "trivy_operator" {
-  name       = "trivy-operator"
-  repository = "https://aquasecurity.github.io/helm-charts/"
-  chart      = "trivy-operator"
-  namespace  = var.namespace_devsecops
   values = [yamlencode({
-    trivy = {
-      ignoreUnfixed = true
-      severity      = "HIGH,CRITICAL"
+    grafana = {
+      adminUser     = var.grafana_admin_user
+      adminPassword = var.grafana_admin_password
     }
   })]
-  depends_on = [helm_release.kyverno_policies]
 }
 
-resource "helm_release" "falco" {
-  name       = "falco"
-  repository = "https://falcosecurity.github.io/charts"
-  chart      = "falco"
-  namespace  = var.namespace_devsecops
-  values = [yamlencode({
-    falco = { jsonOutput = true }
-  })]
-  depends_on = [helm_release.trivy_operator]
+resource "helm_release" "loki_stack" {
+  name             = "loki-stack"
+  repository       = "https://grafana.github.io/helm-charts"
+  chart            = "loki-stack"
+  namespace        = "sre"
+  create_namespace = true
+  timeout          = 900
+  wait             = true
+  force_update     = true
+  cleanup_on_fail  = true
+  dependency_update = true
+  values = [
+    yamlencode({
+      grafana = { enabled = false }
+      promtail = { enabled = true }
+    })
+  ]
 }
