@@ -1,125 +1,152 @@
-# Enterprise-Grade Express App Deployment on AWS EKS with ALB
+# Enterprise-Grade Express App Deployment on AWS EKS with Helm Add-Ons
 
-*A complete, beginner-friendly guide to deploying a production-ready Express.js stack on AWS using Terraform, EKS, Docker, and Helm — enhanced with DevSecOps, SRE, FinOps, and Observability integrations inspired by Fortune 500 infrastructure standards.*
+A complete, beginner-friendly guide to deploying a production-ready Express.js stack on AWS using **Terraform**, **EKS**, **Docker**, and **Helm** — enhanced with **DevSecOps**, **SRE**, **FinOps**, and **Observability** integrations inspired by Fortune 500 infrastructure standards.
+
+---
+
+## Project Overview
+
+This project provisions a **production-ready Express.js web application** on **AWS EKS** using **Terraform** and **Helm**.  
+It integrates **DevSecOps**, **SRE**, and **FinOps** stacks to reflect real-world enterprise infrastructure for **security**, **observability**, and **cost optimization**.
+
+---
+
+## Project Structure
+
+```
+project-root/
+├── app/                 # Express.js application source code
+├── images/              # Architecture and diagram assets
+├── k8s/                 # Kubernetes manifests (deployment, service, ingress)
+├── policies/            # IAM and security policies (EBS, ALB, etc.)
+├── scripts/             # Automation scripts (e.g., build_and_push.sh)
+├── terraform/
+│   ├── eks/             # EKS cluster infrastructure
+│   └── helm/            # Helm add-ons for DevSecOps, SRE, FinOps
+├── .gitignore
+└── README.md
+```
 
 ---
 
 ## Architecture Overview
 
-This project provisions a **production-style Express Web Application** on **AWS EKS** and integrates enterprise tools for security, reliability, observability, and cost management.
+The solution deploys an **Express.js web application** containerized with **Docker**, hosted on **AWS EKS**, and managed through **Terraform**.  
+It uses **Helm** to install operational add-ons for **security**, **observability**, and **financial visibility**.
 
 ### Key Components
-- **Terraform** → Automates provisioning for VPC, ECR, EKS, IAM, and ALB.
-- **Docker + ECR** → Builds and stores container images securely.
-- **EKS (Fargate + Managed Nodes)** → Runs containerized workloads with scalability and resilience.
-- **ALB Ingress Controller** → Routes incoming traffic through an AWS Load Balancer.
-- **Helm Add-ons** → Deploys integrated tools (Kyverno, Trivy, Falco, Grafana, Kubecost, etc.).
-- **Prometheus + AlertManager + PagerDuty** → Enables observability and alerting for incidents.
-
-### Diagram
-![EKS Architecture](/images/eks-architecture-diagram.png)
-
-> This diagram shows the full lifecycle: **Code → Container → Cloud**, including DevSecOps, SRE, FinOps, and Observability layers.
+- **Terraform** — Provisions AWS infrastructure (VPC, EKS, IAM, ALB)
+- **Docker + ECR** — Builds and stores container images securely
+- **EKS (Managed Nodes + Fargate)** — Runs workloads with scalability and reliability
+- **ALB Ingress Controller** — Routes external traffic securely
+- **Helm Add-ons** — Deploys DevSecOps, SRE, and FinOps stacks
+- **Prometheus, Grafana, Loki, Kubecost** — Observability and cost tracking
 
 ---
 
 ## Prerequisites
 
-Before starting, ensure these tools are installed on your local machine:
+Before starting, ensure the following tools are installed:
 
 | Tool | Purpose |
 |------|----------|
-| [**AWS CLI**](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) | Manage AWS resources |
-| [**kubectl**](https://kubernetes.io/docs/tasks/tools/install-kubectl/) | Interact with Kubernetes clusters |
-| [**Terraform (>=1.3)**](https://developer.hashicorp.com/terraform/downloads) | Provision cloud resources as code |
-| [**Helm**](https://helm.sh/docs/intro/install/) | Manage Kubernetes packages |
-| [**Docker**](https://docs.docker.com/get-docker/) | Build and manage containers |
-| [**jq**](https://stedolan.github.io/jq/download/) | Parse JSON data |
-| [**Git**](https://git-scm.com/downloads) | Version control |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html) | Manage AWS resources |
+| [kubectl](https://kubernetes.io/docs/tasks/tools/install-kubectl/) | Interact with Kubernetes clusters |
+| [Terraform (>=1.3)](https://developer.hashicorp.com/terraform/downloads) | Infrastructure as Code |
+| [Helm](https://helm.sh/docs/intro/install/) | Kubernetes package manager |
+| [Docker](https://docs.docker.com/get-docker/) | Build and manage containers |
+| [jq](https://stedolan.github.io/jq/download/) | Parse JSON output |
+| [Git](https://git-scm.com/downloads) | Version control |
 
-### Configure Environment Variables
+---
+
+## Environment Configuration
+
+Export the environment variables before deployment:
 
 ```bash
 export AWS_REGION="us-east-1"
 export TF_BUCKET="t2s-terraform-state"
 export TF_LOCK_TABLE="terraform-locks"
-export ENVIRONMENT="dev"
+export CLUSTER_NAME="t2s-eks"
 ```
 
 ---
 
-## Step 1: Configure Terraform Backend
+## Step 1 — Build and Push Docker Image to ECR
 
-**Path:** `terraform/backend`
+The Docker image is built, tagged, and pushed to **ECR** using the provided build script.
 
-```bash
-cd terraform/backend
-terraform init
-terraform apply -auto-approve
-```
-
-This creates an S3 bucket and DynamoDB table for remote state and locking.
-
----
-
-## Step 2: Build and Push the Docker Image to ECR
-
-**Path:** `terraform/ecr`
+**Path:** `scripts/build_and_push.sh`
 
 ```bash
-cd ../../terraform/ecr
-terraform init
-terraform apply -auto-approve
-bash build_and_push.sh
+bash scripts/build_and_push.sh
 ```
 
-This script builds and uploads your Express app image to ECR.
+This script:
+1. Builds the Express.js image  
+2. Tags it with the ECR repository URL  
+3. Authenticates with AWS ECR  
+4. Pushes the image to ECR  
 
-Output example:
+**Example output:**
 ```
 <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/t2s-express-app:latest
 ```
 
 ---
 
-## Step 3: Provision EKS and ALB Infrastructure
+## Step 2 — Provision AWS EKS Infrastructure
 
-**Path:** `terraform/eks`
+Navigate to the **EKS** Terraform directory and apply infrastructure changes:
 
 ```bash
-cd ../../terraform/eks
+cd terraform/eks
 terraform init
 terraform apply -auto-approve
 ```
 
 This provisions:
-- VPC (public/private subnets)
-- EKS Cluster (Fargate + Managed Nodes)
-- IAM roles and OIDC
-- AWS ALB Ingress Controller
+- A VPC with public and private subnets  
+- EKS cluster with managed node groups  
+- IAM roles, OIDC provider, and networking  
+- ALB ingress controller IAM integration  
 
----
-
-## Step 4: Configure kubectl Access
+**Verify your cluster:**
 
 ```bash
-aws eks update-kubeconfig --region $AWS_REGION --name t2s-eks
-kubectl config use-context t2s-eks
-kubectl cluster-info
-kubectl get nodes
+aws eks describe-cluster --name t2s-eks --region us-east-1 --query "cluster.status"
+```
+
+Expected output:
+```
+"ACTIVE"
 ```
 
 ---
 
-## Step 5: Deploy the Express App to EKS
+## Step 3 — Configure kubectl Access
 
-Edit the deployment image in `k8s/deployment.yaml`:
+```bash
+aws eks update-kubeconfig --region us-east-1 --name t2s-eks
+kubectl get nodes
+```
+
+Expected output shows your nodes in **Ready** state.
+
+---
+
+## Step 4 — Deploy Express Application to EKS
+
+Update the container image in the Kubernetes manifest.
+
+**Path:** `k8s/deployment.yaml`
 
 ```yaml
 image: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/t2s-express-app:latest
 ```
 
-Then deploy to the cluster:
+Deploy resources:
 
 ```bash
 kubectl apply -f k8s/namespace.yaml
@@ -128,92 +155,25 @@ kubectl apply -f k8s/service.yaml
 kubectl apply -f k8s/ingress.yaml
 ```
 
-Get your ALB URL:
+Retrieve the ALB URL:
 
 ```bash
-kubectl -n ingress-nginx get svc ingress-nginx-controller
+kubectl get ingress -A
 ```
 
-Visit the DNS name listed under `EXTERNAL-IP` in your browser.
+Access the application using the `EXTERNAL-IP` DNS URL.
 
 ---
 
-## Step 6: Install Recommended EBS CSI Add-on
+## Step 5 — Install EBS CSI Driver (Persistent Storage)
 
-Use the AWS-managed add-on (recommended):
-
-```bash
-aws eks create-addon --cluster-name ${CLUSTER_NAME} --addon-name aws-ebs-csi-driver --region ${AWS_REGION}
-```
-
-Verify readiness:
+Use the AWS-managed EBS CSI Driver:
 
 ```bash
-aws eks describe-addon --cluster-name ${CLUSTER_NAME} --addon-name aws-ebs-csi-driver --region ${AWS_REGION} --query "addon.status"
-kubectl get pods -n kube-system | grep ebs
+aws eks create-addon   --cluster-name ${CLUSTER_NAME}   --addon-name aws-ebs-csi-driver   --region ${AWS_REGION}
 ```
 
-### Manual Configuration (if needed)
-
-If the add-on doesn’t automatically configure, use the steps below to set up the EBS CSI Driver manually with IAM Role and ServiceAccount binding.
-
-
-### 1️. Create the Trust Policy File
-
-```bash
-mkdir -p policies
-nano policies/ebs_csi_trust_policy.json
-```
-
-Paste this content:
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [
-    {
-      "Effect": "Allow",
-      "Principal": {
-        "Federated": "arn:aws:iam::730335276920:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/17E08011DA5A6EF1EC7F302FE65309E8"
-      },
-      "Action": "sts:AssumeRoleWithWebIdentity",
-      "Condition": {
-        "StringEquals": {
-          "oidc.eks.us-east-1.amazonaws.com/id/17E08011DA5A6EF1EC7F302FE65309E8:sub": "system:serviceaccount:kube-system:ebs-csi-controller-sa"
-        }
-      }
-    }
-  ]
-}
-```
-
-### 2️. Create the IAM Role
-
-```bash
-aws iam create-role --role-name AmazonEKS_EBS_CSI_DriverRole --assume-role-policy-document file://policies/ebs_csi_trust_policy.json
-```
-
-### 3️. Attach the AWS-Managed Policy
-
-```bash
-aws iam attach-role-policy --role-name AmazonEKS_EBS_CSI_DriverRole --policy-arn arn:aws:iam::aws:policy/service-role/AmazonEBSCSIDriverPolicy
-```
-
-### 4️. Annotate the Kubernetes Service Account
-
-```bash
-kubectl annotate serviceaccount ebs-csi-controller-sa -n kube-system eks.amazonaws.com/role-arn=arn:aws:iam::730335276920:role/AmazonEKS_EBS_CSI_DriverRole --overwrite
-```
-
-### 5️. Restart the EBS CSI Controller Pods
-
-```bash
-kubectl delete pods -n kube-system -l app=ebs-csi-controller
-```
-
-
-### 6️. Verify EBS CSI Deployment
-
+**Verify:**
 ```bash
 kubectl get pods -n kube-system | grep ebs
 ```
@@ -224,125 +184,87 @@ ebs-csi-controller-xxxxx   6/6   Running
 ebs-csi-node-xxxxx         3/3   Running
 ```
 
-### 7️. Confirm Role Annotation
+---
 
+## Step 6 — Deploy Helm Add-Ons
+
+Helm add-ons are managed under `terraform/helm`.
+
+**Initialize providers:**
 ```bash
-kubectl get sa ebs-csi-controller-sa -n kube-system -o yaml | grep role-arn
+cd ../helm
+terraform init
 ```
 
-Expected:
-```
-eks.amazonaws.com/role-arn: arn:aws:iam::730335276920:role/AmazonEKS_EBS_CSI_DriverRole
-```
-
-### 8️. Verify IAM Policy Attachment
-
+**Apply all Helm deployments:**
 ```bash
-aws iam list-attached-role-policies --role-name AmazonEKS_EBS_CSI_DriverRole
+terraform apply -auto-approve
 ```
 
-Expected:
-```
-AmazonEBSCSIDriverPolicy
-```
+This installs:
+- **DevSecOps:** Kyverno, Trivy Operator, Falco  
+- **SRE:** Prometheus, Grafana, Loki  
+- **FinOps:** Kubecost  
 
 ---
 
+## Step 7 — Verify Helm Deployments
 
-## Step 7: DevSecOps Add-ons (Kyverno, Trivy, Falco)
-
+### DevSecOps
 ```bash
-kubectl create namespace devsecops
+kubectl get pods -n devsecops
 ```
 
-### Kyverno
+### SRE
 ```bash
-helm repo add kyverno https://kyverno.github.io/kyverno/
-helm repo update
-helm upgrade --install kyverno kyverno/kyverno -n devsecops --create-namespace
-helm upgrade --install kyverno-policies kyverno/kyverno-policies -n devsecops
-```
-
-### Trivy
-```bash
-helm repo add aqua https://aquasecurity.github.io/helm-charts/
-helm repo update
-helm upgrade --install trivy-operator aqua/trivy-operator \
-  -n devsecops \
-  --set trivy.ignoreUnfixed=true \
-  --set "trivy.severity={HIGH,CRITICAL}"
-```
-
-### Falco
-```bash
-helm repo add falcosecurity https://falcosecurity.github.io/charts
-helm upgrade --install falco falcosecurity/falco -n devsecops -f k8s/falco-values.yaml
-```
-
----
-
-## Step 8: SRE & Observability (Prometheus, Grafana, Loki)
-
-```bash
-kubectl create namespace sre
-helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
-helm repo add grafana https://grafana.github.io/helm-charts
-helm repo update
-
-helm upgrade --install kube-prom-stack prometheus-community/kube-prometheus-stack -n sre   --set grafana.adminUser=admin --set grafana.adminPassword=admin123
+kubectl get pods -n sre
 kubectl -n sre port-forward svc/kube-prom-stack-grafana 3000:80
 ```
+Visit: [http://localhost:3000](http://localhost:3000)
 
-**Loki + Promtail**
+### FinOps
 ```bash
-helm upgrade --install loki-stack grafana/loki-stack -n sre --set grafana.enabled=false --set promtail.enabled=true
-```
-
----
-
-## Step 9: FinOps (Kubecost)
-
-```bash
-kubectl create namespace finops
-helm repo add kubecost https://kubecost.github.io/cost-analyzer/
-helm repo update
-helm upgrade --install kubecost kubecost/cost-analyzer -n finops -f k8s/kubecost-values.yaml
+kubectl get pods -n finops
 kubectl -n finops port-forward deployment/kubecost-cost-analyzer 9090
 ```
+Visit: [http://localhost:9090](http://localhost:9090)
 
 ---
 
-## Step 10: Cleanup Resources
+## Step 8 — Cleanup
+
+To remove all resources:
 
 ```bash
-# Uninstall Helm releases
-helm uninstall kyverno kyverno-policies trivy-operator falco -n devsecops || true
-helm uninstall kube-prom-stack loki promtail -n sre || true
-helm uninstall kubecost -n finops || true
-
-# Delete namespaces
-kubectl delete ns devsecops sre finops || true
-
-# Destroy infrastructure
-cd terraform/eks && terraform destroy -auto-approve
-cd ../ecr && terraform destroy -auto-approve
+cd terraform/helm && terraform destroy -auto-approve
+cd ../eks && terraform destroy -auto-approve
 ```
 
-- If destroy fails with `DependencyViolation`, run:
+If destroy fails with `DependencyViolation`, run:
+
 ```bash
 chmod +x scripts/cleanup.sh
 export FORCE_TERMINATE_INSTANCES=true
 AWS_REGION=$AWS_REGION VPC_ID=<your-vpc-id> bash scripts/cleanup.sh
 ```
-- And then run, 
+
+Then re-run:
+
 ```bash
 cd terraform/eks && terraform destroy -auto-approve
 ```
 
 ---
 
-## **Outcome**
-A secure, observable, and cost-optimized Express.js deployment aligned with **T2S Observability & Platform Engineering Framework (2025)**.
+## Summary
+
+| Layer | Tools | Purpose |
+|-------|-------|----------|
+| Infrastructure | Terraform + AWS | EKS, VPC, IAM, ALB |
+| Application | Docker + ECR | Express.js app containerization |
+| Security | Kyverno, Trivy, Falco | Policy enforcement and threat detection |
+| Observability | Prometheus, Grafana, Loki | Metrics and logs |
+| Cost Optimization | Kubecost | FinOps visibility and analysis |
 
 ---
 
@@ -351,7 +273,8 @@ A secure, observable, and cost-optimized Express.js deployment aligned with **T2
 **Dr. Emmanuel Naweji**  
 Cloud | DevOps | SRE | FinOps | AI Engineer  
 Founder — **Transformed 2 Succeed (T2S)**  
-Empowering businesses to scale with DevOps automation and AI-driven infrastructure.
+Email: info@transformed2succeed.com  
+Phone: +1 (605) 400-7773  
 
 ---
 
