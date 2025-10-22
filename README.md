@@ -168,15 +168,36 @@ Access the application using the `EXTERNAL-IP` DNS URL.
 ## Step 5 — Install EBS CSI Driver (Persistent Storage)
 
 Use the AWS-managed EBS CSI Driver:
-
 ```bash
 aws eks create-addon   --cluster-name ${CLUSTER_NAME}   --addon-name aws-ebs-csi-driver   --region ${AWS_REGION}
 ```
-
-**Verify:**
+- Run the following command to get the OIDC ID:
 ```bash
-kubectl get pods -n kube-system | grep ebs
+aws eks describe-cluster \
+  --name t2s-eks \
+  --query "cluster.identity.oidc.issuer" \
+  --output text
 ```
+- The output will be like this:
+```txt
+https://oidc.eks.us-east-1.amazonaws.com/id/B6CF34701328057FA525FCC384639B61
+```
+- Update the policy file, policies/ebs_csi_trust_policy.json
+- Apply the policy to your IAM role using this command:
+```bash
+aws iam update-assume-role-policy \
+  --role-name AmazonEKS_EBS_CSI_DriverRole \
+  --policy-document file://policies/ebs_csi_trust_policy.json
+```
+- Verify the policy:
+```bash
+aws iam get-role --role-name AmazonEKS_EBS_CSI_DriverRole --query "Role.AssumeRolePolicyDocument.Statement"
+```
+- Restart the controller pods:
+```bash
+kubectl delete pods -n kube-system -l app=ebs-csi-controller
+kubectl get pods -n kube-system | grep ebs
+``` 
 
 Expected:
 ```
