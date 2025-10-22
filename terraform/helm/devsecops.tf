@@ -9,6 +9,11 @@ resource "helm_release" "kyverno" {
   repository = "https://kyverno.github.io/kyverno/"
   chart      = "kyverno"
   namespace  = var.namespace_devsecops
+  timeout          = 900   # 15 minutes
+  wait             = true
+  recreate_pods    = true
+  force_update     = true
+  cleanup_on_fail  = true
 }
 
 resource "helm_release" "kyverno_policies" {
