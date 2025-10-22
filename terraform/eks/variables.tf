@@ -5,25 +5,25 @@ variable "region" {
 }
 
 variable "name" {
-  description = "Cluster/base name"
+  description = "Cluster name"
   type        = string
   default     = "t2s-eks"
 }
 
 variable "kubernetes_version" {
-  description = "EKS version"
+  description = "EKS Kubernetes version"
   type        = string
   default     = "1.29"
 }
 
 variable "vpc_cidr" {
-  description = "VPC CIDR"
+  description = "VPC CIDR block"
   type        = string
   default     = "164.45.0.0/16"
 }
 
 variable "azs" {
-  description = "Availability zones"
+  description = "Availability Zones"
   type        = list(string)
   default     = ["us-east-1a", "us-east-1b"]
 }
@@ -40,16 +40,10 @@ variable "private_subnets" {
   default     = ["164.45.32.0/20", "164.45.48.0/20"]
 }
 
-variable "enable_ingress" {
-  description = "Install ingress-nginx"
-  type        = bool
-  default     = true
-}
-
 variable "tags" {
-  description = "Common tags"
+  description = "Common resource tags"
   type        = map(string)
-  default     = {
+  default = {
     Project = "express-t2s"
     Env     = "dev"
   }
