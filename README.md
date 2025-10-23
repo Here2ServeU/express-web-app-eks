@@ -182,7 +182,26 @@ aws eks describe-cluster \
 ```txt
 https://oidc.eks.us-east-1.amazonaws.com/id/B6CF34701328057FA525FCC384639B61
 ```
-- Update the policy file, policies/ebs_csi_trust_policy.json
+- Update the policy file, policies/ebs_csi_trust_policy.json to look like this:
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": {
+        "Federated": "arn:aws:iam::730335276920:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/1489BFBEF2DA0CF0DFA7BA4620BAA235"
+      },
+      "Action": "sts:AssumeRoleWithWebIdentity",
+      "Condition": {
+        "StringEquals": {
+          "oidc.eks.us-east-1.amazonaws.com/id/1489BFBEF2DA0CF0DFA7BA4620BAA235:sub": "system:serviceaccount:kube-system:ebs-csi-controller-sa"
+        }
+      }
+    }
+  ]
+}
+```
 - Apply the policy to your IAM role using this command:
 ```bash
 aws iam update-assume-role-policy \
@@ -191,14 +210,20 @@ aws iam update-assume-role-policy \
 ```
 - Verify the policy:
 ```bash
-aws iam get-role --role-name AmazonEKS_EBS_CSI_DriverRole --query "Role.AssumeRolePolicyDocument.Statement"
+aws iam get-role --role-name AmazonEKS_EBS_CSI_DriverRole --query "Role.AssumeRolePolicyDocument.Statement" --output json
+```
+- Link and start (or restart) the controller pods:
+```bash
+kubectl annotate serviceaccount ebs-csi-controller-sa \
+  -n kube-system \
+  eks.amazonaws.com/role-arn=arn:aws:iam::730335276920:role/AmazonEKS_EBS_CSI_DriverRole \
+  --overwrite
 ```
 - Restart the controller pods:
 ```bash
 kubectl delete pods -n kube-system -l app=ebs-csi-controller
 kubectl get pods -n kube-system | grep ebs
 ``` 
-
 Expected:
 ```
 ebs-csi-controller-xxxxx   6/6   Running
