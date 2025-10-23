@@ -19,15 +19,28 @@ resource "helm_release" "prometheus_stack" {
 }
 
 resource "helm_release" "loki_stack" {
-  name       = "loki-stack"
-  repository = "https://grafana.github.io/helm-charts"
-  chart      = "loki-stack"
-  namespace  = var.namespace_sre
+  name             = "loki-stack"
+  namespace        = "sre"
+  repository       = "https://grafana.github.io/helm-charts"
+  chart            = "loki-stack"
+  version          = "2.10.0"
+  create_namespace = true
 
-  values = [yamlencode({
-    promtail = { enabled = true }
-    grafana  = { enabled = false }
-  })]
+  timeout          = 1200
+  wait             = true
+  atomic           = false
+  cleanup_on_fail  = true
+  dependency_update = true
 
-  depends_on = [helm_release.prometheus_stack]
+  set {
+    name  = "grafana.enabled"
+    value = false
+  }
+
+  set {
+    name  = "promtail.enabled"
+    value = true
+  }
+
+  depends_on = [kubernetes_namespace.sre]
 }
