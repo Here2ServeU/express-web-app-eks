@@ -36,3 +36,25 @@ resource "helm_release" "loki_stack" {
     })
   ]
 }
+
+resource "helm_release" "kyverno" {
+  name             = "kyverno"
+  namespace        = "devsecops"
+  repository       = "https://kyverno.github.io/kyverno/"
+  chart            = "kyverno"
+  create_namespace = true
+  version          = "3.1.4"
+
+  timeout          = 1200   # 20 minutes
+  wait             = true
+  atomic           = false
+  cleanup_on_fail  = true
+  dependency_update = true
+
+  set {
+    name  = "webhooksTimeoutSeconds"
+    value = 30
+  }
+
+  depends_on = [kubernetes_namespace.devsecops]
+}
