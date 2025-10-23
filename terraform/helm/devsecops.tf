@@ -18,23 +18,26 @@ resource "helm_release" "prometheus_stack" {
   })]
 }
 
-resource "helm_release" "loki_stack" {
-  name             = "loki-stack"
-  repository       = "https://grafana.github.io/helm-charts"
-  chart            = "loki-stack"
-  namespace        = "sre"
+resource "helm_release" "kyverno" {
+  name             = "kyverno"
+  namespace        = "devsecops"
+  repository       = "https://kyverno.github.io/kyverno/"
+  chart            = "kyverno"
   create_namespace = true
-  timeout          = 900
+  version          = "3.1.4"
+
+  timeout          = 1200   # 20 minutes
   wait             = true
-  force_update     = true
+  atomic           = false
   cleanup_on_fail  = true
   dependency_update = true
-  values = [
-    yamlencode({
-      grafana = { enabled = false }
-      promtail = { enabled = true }
-    })
-  ]
+
+  set {
+    name  = "webhooksTimeoutSeconds"
+    value = 30
+  }
+
+  depends_on = [kubernetes_namespace.devsecops]
 }
 
 resource "helm_release" "kyverno" {
