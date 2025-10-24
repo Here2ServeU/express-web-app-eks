@@ -1,19 +1,19 @@
 resource "kubernetes_namespace" "finops" {
-  metadata {
-    name = var.namespace_finops
-  }
+  metadata { name = var.ns_finops }
 }
 
 resource "helm_release" "kubecost" {
   name       = "kubecost"
   repository = "https://kubecost.github.io/cost-analyzer/"
   chart      = "cost-analyzer"
-  namespace  = var.namespace_finops
+  namespace  = var.ns_finops
+  wait       = true
+  timeout    = 1800
 
+  # start simple; add your own values file later
   values = [yamlencode({
-    kubecostProductConfigs = {
-      clusterName = var.kubecost_cluster_name
-    }
-    persistentVolume = { enabled = false }
+    kubecostToken = "demo"
   })]
+
+  depends_on = [kubernetes_namespace.finops]
 }
