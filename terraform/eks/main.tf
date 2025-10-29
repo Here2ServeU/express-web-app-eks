@@ -7,14 +7,6 @@ terraform {
       version = "~> 5.55"
     }
   }
-
-  backend "s3" {
-    bucket         = "emmanuel-tf-state-09112025"
-    key            = "eks/terraform.tfstate"
-    region         = "us-east-1"
-    dynamodb_table = "terraform-locks"
-    encrypt        = true
-  }
 }
 
 provider "aws" {
@@ -73,10 +65,10 @@ module "eks" {
 
   eks_managed_node_groups = {
     node-1 = {
-      instance_types = ["t3.medium"]
-      desired_size   = 1
-      min_size       = 1
-      max_size       = 2
+      instance_types = ["t3.large"]
+      desired_size   = 3
+      min_size       = 2
+      max_size       = 4
       tags           = var.tags
     }
     node-2 = {
