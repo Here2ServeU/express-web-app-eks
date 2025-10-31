@@ -6,8 +6,7 @@ A complete, beginner-friendly guide to deploying a production-ready Express.js s
 
 ## Project Overview
 
-This project provisions a **production-ready Express.js web application** on **AWS EKS** using **Terraform** and **Helm**.  
-It integrates **DevSecOps**, **SRE**, and **FinOps** stacks to reflect real-world enterprise infrastructure for **security**, **observability**, and **cost optimization**.
+This project provisions a **production-ready Express.js web application** on **AWS EKS** using **Terraform**.
 
 ---
 
@@ -16,13 +15,12 @@ It integrates **DevSecOps**, **SRE**, and **FinOps** stacks to reflect real-worl
 ```
 project-root/
 ├── app/                 # Express.js application source code
-├── images/              # Architecture and diagram assets
-├── k8s/                 # Kubernetes manifests (deployment, service, ingress)
-├── policies/            # IAM and security policies (EBS, ALB, etc.)
-├── scripts/             # Automation scripts (e.g., build_and_push.sh)
-├── terraform/
+├─images/              # Architecture and diagram assets
+├─k8s/                 # Kubernetes manifests (deployment, service, ingress)
+├─policies/            # IAM and security policies (EBS, ALB, etc.)
+├─scripts/             # Automation scripts (e.g., build_and_push.sh)
+├─terraform/
 │   ├── eks/             # EKS cluster infrastructure
-│   └── helm/            # Helm add-ons for DevSecOps, SRE, FinOps
 ├── .gitignore
 └── README.md
 ```
@@ -39,8 +37,6 @@ It uses **Helm** to install operational add-ons for **security**, **observabilit
 - **Docker + ECR** — Builds and stores container images securely
 - **EKS (Managed Nodes + Fargate)** — Runs workloads with scalability and reliability
 - **ALB Ingress Controller** — Routes external traffic securely
-- **Helm Add-ons** — Deploys DevSecOps, SRE, and FinOps stacks
-- **Prometheus, Grafana, Loki, Kubecost** — Observability and cost tracking
 
 ---
 
@@ -232,57 +228,12 @@ ebs-csi-node-xxxxx         3/3   Running
 
 ---
 
-## Step 6 — Deploy Helm Add-Ons
-
-Helm add-ons are managed under `terraform/helm`.
-
-**Initialize providers:**
-```bash
-cd ../helm
-terraform init
-```
-
-**Apply all Helm deployments:**
-```bash
-terraform apply -auto-approve
-```
-
-This installs:
-- **DevSecOps:** Kyverno, Trivy Operator, Falco  
-- **SRE:** Prometheus, Grafana, Loki  
-- **FinOps:** Kubecost  
-
----
-
-## Step 7 — Verify Helm Deployments
-
-### DevSecOps
-```bash
-kubectl get pods -n devsecops
-```
-
-### SRE
-```bash
-kubectl get pods -n sre
-kubectl -n sre port-forward svc/kube-prom-stack-grafana 3000:80
-```
-Visit: [http://localhost:3000](http://localhost:3000)
-
-### FinOps
-```bash
-kubectl get pods -n finops
-kubectl -n finops port-forward deployment/kubecost-cost-analyzer 9090
-```
-Visit: [http://localhost:9090](http://localhost:9090)
-
----
 
 ## Step 8 — Cleanup
 
 To remove all resources:
 
 ```bash
-cd terraform/helm && terraform destroy -auto-approve
 cd ../eks && terraform destroy -auto-approve
 ```
 
@@ -308,9 +259,7 @@ cd terraform/eks && terraform destroy -auto-approve
 |-------|-------|----------|
 | Infrastructure | Terraform + AWS | EKS, VPC, IAM, ALB |
 | Application | Docker + ECR | Express.js app containerization |
-| Security | Kyverno, Trivy, Falco | Policy enforcement and threat detection |
-| Observability | Prometheus, Grafana, Loki | Metrics and logs |
-| Cost Optimization | Kubecost | FinOps visibility and analysis |
+
 
 ---
 
@@ -318,11 +267,9 @@ cd terraform/eks && terraform destroy -auto-approve
 
 **Dr. Emmanuel Naweji**  
 Cloud | DevOps | SRE | FinOps | AI Engineer  
-Founder — **Transformed 2 Succeed (T2S)**  
-Email: info@transformed2succeed.com  
 Phone: +1 (605) 400-7773  
 
 ---
 
 **License:** MIT  
-© 2025 Transformed 2 Succeed — All Rights Reserved.
+© 2025 Emmanuel Naweji — All Rights Reserved.
