@@ -267,7 +267,7 @@ cd terraform/eks && terraform destroy -auto-approve
 
 **Dr. Emmanuel Naweji**  
 Cloud | DevOps | SRE | FinOps | AI Engineer  
-Phone: +1 (605) 400-7773  
+Phone: +1 (605) 941-7280  
 
 ---
 
